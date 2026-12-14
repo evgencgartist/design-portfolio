@@ -144,7 +144,7 @@ function build(){
       const idx = view.length; view.push(i);
       const f = document.createElement('figure');
       f.className = 'work';
-      f.innerHTML = '<div class="frame"><img loading="lazy" src="' + esc(i.thumb) + '" alt="' + esc(i.brand + ' ' + i.kind) + '"></div>'
+      f.innerHTML = '<div class="frame"><img decoding="async" src="' + esc(i.thumb) + '" alt="' + esc(i.brand + ' ' + i.kind) + '"></div>'
         + '<figcaption><b>' + esc(i.brand) + '</b><span>' + esc(i.kind) + ' · ' + esc(i.date) + '</span></figcaption>';
       f.addEventListener('click', () => open(idx));
       grid.appendChild(f);
