@@ -1,4 +1,4 @@
-# Design Portfolio 2025–2026
+# Evgeny Shcherbin — Design Portfolio 2025–2026
 
 **Live site: https://evgencgartist.github.io/design-portfolio/**
 
