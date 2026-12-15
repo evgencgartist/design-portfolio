@@ -550,7 +550,8 @@ function renderLive(p){
   box.innerHTML = '<p class="lead"><span class="dot"></span>' + esc(p.event || p.date) + ', at the event</p>';
   (p.video || []).forEach(id => {
     const f = document.createElement('div'); f.className = 'film';
-    f.innerHTML = '<img loading="lazy" decoding="async" src="' + esc(p.images[0].f) + '" alt="">' + PLAY + '<span class="fcap">Event film</span>';
+    const poster = p.images.find(im => im.pv) || reals[0] || p.images[0];   // frame from the film, else a live photo, else the cover
+    f.innerHTML = '<img loading="lazy" decoding="async" src="' + esc(poster.f) + '" alt="">' + PLAY + '<span class="fcap">Event film</span>';
     f.addEventListener('click', () => {
       f.innerHTML = '<iframe src="https://player.vimeo.com/video/' + encodeURIComponent(id) + '?autoplay=1&title=0&byline=0&portrait=0&dnt=1" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen title="' + esc(p.title) + ' — event film"></iframe>';
       f.style.cursor = 'default';
