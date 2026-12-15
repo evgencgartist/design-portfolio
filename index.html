@@ -397,11 +397,8 @@ $('#marq').innerHTML = CLIENT_LINE.concat(CLIENT_LINE).map(c => '<span>' + esc(c
 
 /* ---------- cards ---------- */
 function previewOf(p){
-  // image shown under the wipe on hover: p.preview (index into images) or the second image
-  const pv = p.images.find(im => im.pv);
-  if (pv) return pv;
-  const k = Number.isInteger(p.preview) ? p.preview : 1;
-  return p.images[k] && p.images[k] !== p.images[0] ? p.images[k] : null;
+  // hover preview only for projects with live material: Source/<id>/preview.jpg, else the first live photo
+  return p.images.find(im => im.pv) || p.images.find(im => im.real) || null;
 }
 function card(p, big){
   const a = document.createElement('a');
