@@ -429,10 +429,10 @@ function openCase(p){
   const prev = PROJECTS[(i - 1 + PROJECTS.length) % PROJECTS.length], next = PROJECTS[(i + 1) % PROJECTS.length];
   $('#caseTitle').textContent = p.title;
   $('#caseCnt').textContent = String(i + 1).padStart(2, '0') + ' / ' + PROJECTS.length;
+  const nReal = p.images.filter(im => im.real).length;
   $('#caseMeta').innerHTML = '<dt>Client</dt><dd>' + esc(p.group) + '</dd><dt>Brand</dt><dd>' + esc(p.brand) + '</dd><dt>Type</dt><dd>' + esc(p.kinds.join(', ')) + '</dd><dt>Date</dt><dd>' + esc(p.date) + '</dd><dt>Images</dt><dd>' + (p.images.length - nReal) + ((p.images.length - nReal) === 1 ? ' final file' : ' final files') + (nReal ? ' · ' + nReal + ' on site' : '') + (p.video && p.video.length ? ' · ' + p.video.length + (p.video.length === 1 ? ' video' : ' videos') : '') + '</dd>';
   // layout: wide images full width; tall images in pairs
   const imgs = $('#caseImgs'); imgs.innerHTML = '';
-  const nReal = p.images.filter(im => im.real).length;
   let realHead = false;
   p.images.forEach((im, k) => {
     if (im.real && !realHead) {
