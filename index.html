@@ -168,15 +168,12 @@ footer{padding:20px var(--gutter) 32px;border-top:1px solid var(--line);display:
 #case .film:hover .play{transform:scale(1.08)}
 #case .film .fcap{position:absolute;left:22px;bottom:18px;color:#fff;font:500 15px/1.3 var(--sans);text-shadow:0 1px 12px rgba(0,0,0,.35);z-index:2}
 #case .film iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
-#case .collage{margin-top:clamp(12px,1.6vw,24px);display:grid;grid-template-columns:repeat(12,minmax(0,1fr));grid-auto-rows:clamp(90px,11vw,170px);grid-auto-flow:dense;gap:clamp(8px,1.1vw,14px)}
-#case .collage>div{border-radius:4px;overflow:hidden;cursor:zoom-in;background:var(--bg2)}
+/* one wide collage: justified rows, every row fills the full width, equal gaps, no holes */
+#case .collage{margin-top:clamp(12px,1.6vw,24px);display:flex;flex-direction:column;gap:clamp(8px,1.1vw,14px)}
+#case .collage .row{display:flex;gap:clamp(8px,1.1vw,14px)}
+#case .collage .row>div{flex:var(--ar) 1 0%;aspect-ratio:var(--ar);min-width:0;border-radius:4px;overflow:hidden;cursor:zoom-in;background:var(--bg2)}
 #case .collage img{width:100%;height:100%;object-fit:cover;transition:transform 1.2s var(--ease)}
-#case .collage>div:hover img{transform:scale(1.03)}
-.s-hero{grid-column:span 7;grid-row:span 3}
-.s-tall{grid-column:span 5;grid-row:span 3}
-.s-wide{grid-column:span 6;grid-row:span 2}
-.s-sq{grid-column:span 3;grid-row:span 2}
-.s-p{grid-column:span 4;grid-row:span 2}
+#case .collage .row>div:hover img{transform:scale(1.03)}
 #case .head{padding:clamp(32px,6vw,80px) var(--gutter) clamp(24px,3vw,40px);display:grid;grid-template-columns:2fr 1fr;gap:32px;align-items:end}
 #case h1{font:400 clamp(34px,6vw,84px)/1 var(--sans);letter-spacing:-.035em;margin:0}
 #case .meta{display:grid;grid-template-columns:auto 1fr;gap:8px 20px;font-size:14px;align-content:end;margin:0}
@@ -246,10 +243,6 @@ footer{padding:20px var(--gutter) 32px;border-top:1px solid var(--line);display:
   #case .top{grid-template-columns:1fr 1fr;row-gap:10px}
   #case .top .switch{grid-column:1/-1;grid-row:2}
   #case .top .cnt{display:none}
-  #case .collage{grid-template-columns:repeat(6,minmax(0,1fr));grid-auto-rows:clamp(80px,22vw,140px)}
-  .s-hero,.s-wide{grid-column:span 6;grid-row:span 2}
-  .s-tall{grid-column:span 3;grid-row:span 2}
-  .s-sq,.s-p{grid-column:span 3}
   #case .film .play{width:68px;height:68px;margin:-34px 0 0 -34px}
   #zm .arr{width:40px;height:64px}
 }
@@ -543,7 +536,33 @@ function renderDesign(p){
   }
 }
 const PLAY = '<span class="play"><svg viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z"/></svg></span>';
-const SHAPES = ['s-tall', 's-wide', 's-sq', 's-sq', 's-p', 's-p', 's-p', 's-wide', 's-sq', 's-sq'];
+/* justified layout: rows are filled until their aspect-ratio sum reaches the target, so every row spans the full width */
+function layoutCollage(col){
+  const items = col._items; if (!items) return;
+  const W = col.clientWidth;
+  if (!W) { col._tries = (col._tries || 0) + 1; if (col._tries < 30) requestAnimationFrame(() => layoutCollage(col)); return; }
+  col._tries = 0;
+  const rowH = W < 640 ? 230 : 320;                 // target row height in px
+  const target = Math.max(1.2, W / rowH);
+  const rows = []; let row = [], sum = 0;
+  items.forEach((it, k) => {
+    const ar = it.im.w / it.im.h;
+    const goal = k === 0 ? target * .62 : target;    // first row bigger: the general view
+    row.push(it); sum += ar;
+    if (sum >= goal || (rows.length === 0 && row.length === 2 && k === 1)) { rows.push(row); row = []; sum = 0; }
+  });
+  if (row.length) {
+    // a thin last row looks wrong: merge it into the previous row when it is short
+    if (rows.length && sum < target * .45) rows[rows.length - 1].push(...row); else rows.push(row);
+  }
+  col.innerHTML = '';
+  rows.forEach(r => {
+    const d = document.createElement('div'); d.className = 'row';
+    r.forEach(it => { it.el.style.setProperty('--ar', (it.im.w / it.im.h).toFixed(4)); d.appendChild(it.el); });
+    col.appendChild(d);
+  });
+}
+addEventListener('resize', () => { const col = document.querySelector('#caseLive .collage'); if (col && cur && mode === 'live') layoutCollage(col); });
 function renderLive(p){
   const box = $('#caseLive'); box.innerHTML = '';
   const reals = p.images.filter(im => im.real && !im.pv);
@@ -563,23 +582,21 @@ function renderLive(p){
     const heroIdx = Math.max(0, reals.findIndex(im => im.w >= im.h));
     const order = [reals[heroIdx], ...reals.filter((im, k) => k !== heroIdx)];
     const col = document.createElement('div'); col.className = 'collage';
-    order.forEach((im, k) => {
-      let cls = k === 0 ? 's-hero' : SHAPES[(k - 1) % SHAPES.length];
-      const portrait = im.h > im.w;
-      if (k && portrait && (cls === 's-wide' || cls === 's-sq')) cls = 's-p';
-      if (k && !portrait && cls === 's-tall') cls = 's-wide';
-      const d = document.createElement('div'); d.className = cls;
+    col._items = order.map((im, k) => {
+      const d = document.createElement('div');
       d.innerHTML = '<img loading="lazy" decoding="async" src="' + esc(im.f) + '" alt="' + esc(p.title) + ' — on site ' + (k + 1) + '">';
       d.addEventListener('click', () => openZoom(order, k));
-      col.appendChild(d);
+      return { im, el: d };
     });
     box.appendChild(col);
+    requestAnimationFrame(() => layoutCollage(col));
   }
 }
 function applyMode(){
   const live = mode === 'live';
   $('#caseImgs').style.display = live ? 'none' : '';
   $('#caseLive').style.display = live ? '' : 'none';
+  if (live) { const col = $('#caseLive .collage'); if (col) layoutCollage(col); }
   $('#switch').classList.toggle('live', live);
   $('#bDesign').classList.toggle('on', !live);
   $('#bLive').classList.toggle('on', live);
@@ -623,7 +640,7 @@ function openCase(p, wantLive){
   $('#caseNextTop').href = '#/' + next.id;
   document.title = p.title + ' — Evgeny Shcherbin';
   const el = $('#case');
-  const show = () => { el.classList.add('open'); document.body.classList.add('lock'); if (!same) el.scrollTop = 0; };
+  const show = () => { el.classList.add('open'); document.body.classList.add('lock'); if (!same) el.scrollTop = 0; const col = $('#caseLive .collage'); if (col && mode === 'live') layoutCollage(col); };
   if (document.startViewTransition && !reduce && !same) document.startViewTransition(show); else show();
 }
 function closeCase(){
