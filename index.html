@@ -185,6 +185,10 @@ footer{padding:20px var(--gutter) 32px;border-top:1px solid var(--line);display:
 #case .imgs img{width:100%;height:auto}
 #case .imgs figure.half img{aspect-ratio:4/5;object-fit:contain;background:var(--bg2)}
 #case .imgs figure.sheet{background:none;border:1px solid var(--line)}
+/* TEMP: technical labels (file number + source name) for sorting edits; remove with DEBUG_LABELS */
+.dbg{position:absolute;z-index:3;top:8px;left:8px;font:500 12px/1 var(--mono);letter-spacing:.02em;background:rgba(20,20,20,.86);color:#fff;padding:6px 9px;border-radius:3px;pointer-events:none;max-width:calc(100% - 16px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#case .imgs figure{position:relative}
+#case .collage .row>div{position:relative}
 #case .imgs .grp{grid-column:span 2;display:flex;justify-content:space-between;align-items:baseline;gap:16px;padding:clamp(28px,4vw,56px) 0 4px;border-bottom:1px solid var(--line);margin-bottom:8px}
 #case .imgs .grp h2{font:400 clamp(24px,3vw,40px)/1 var(--sans);letter-spacing:-.03em;margin:0}
 #case .imgs .grp h2 em{font:italic 400 1em/1 var(--serif)}
@@ -362,6 +366,8 @@ const GROUPS = ["Lactalis", "Pepsi", "Lipton", "UzCarlsberg", "Burger King", "Sa
 const FEATURED = ["pepsi-lazzatli-fest-2026","president-beaujolais-nouveau","lactalis-tea-fest-2026","pepsi-new-year-2026","mazza-fest-2026-autumn","sakura-zone-2026","burger-king-open-andijan","salam-hayit-muborak-zone","lipton-gift-box-2026","pepsi-music-fest-2025"];
 const CLIENT_LINE = ["Pepsi","Lactalis","Lipton","Carlsberg","Burger King","7UP","Président","Santal","Tuborg","Zatecky Gus","Sarbast","Salam Cola","Sakura","Lactel","Rockstar","Yandex Go","Huawei","Loko Moko"];
 
+const DEBUG_LABELS = true; // TEMP: show "N · source file" over every photo in a case; set false to hide
+const dbg = (n, name) => DEBUG_LABELS ? '<span class="dbg">' + n + ' · ' + esc(name) + '</span>' : '';
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const byId = Object.fromEntries(PROJECTS.map(p => [p.id, p]));
@@ -511,7 +517,7 @@ function figureFor(im, k, list){
   const tall = !im.cap && im.h > im.w * 1.05;
   if (tall) f.className = 'half';
   if (im.cap) f.className = 'sheet';
-  f.innerHTML = '<img ' + (k < 2 ? '' : 'loading="lazy" ') + 'decoding="async" src="' + esc(im.f) + '" width="' + im.w + '" height="' + im.h + '" alt="' + esc(im.cap || (cur.title + ' — ' + (k + 1))) + '">'
+  f.innerHTML = dbg(k + 1, im.src ? im.src.replace(/^\d{4}-\d{2}\//, '') : im.cap) + '<img ' + (k < 2 ? '' : 'loading="lazy" ') + 'decoding="async" src="' + esc(im.f) + '" width="' + im.w + '" height="' + im.h + '" alt="' + esc(im.cap || (cur.title + ' — ' + (k + 1))) + '">'
     + (im.cap ? '<figcaption>' + esc(im.cap) + ' · click to read</figcaption>' : '');
   f.addEventListener('click', () => openZoom(list, k));
   return f;
@@ -584,7 +590,7 @@ function renderLive(p){
     const col = document.createElement('div'); col.className = 'collage';
     col._items = order.map((im, k) => {
       const d = document.createElement('div');
-      d.innerHTML = '<img loading="lazy" decoding="async" src="' + esc(im.f) + '" alt="' + esc(p.title) + ' — on site ' + (k + 1) + '">';
+      d.innerHTML = dbg(k + 1, (im.src || '').split('/').pop()) + '<img loading="lazy" decoding="async" src="' + esc(im.f) + '" alt="' + esc(p.title) + ' — on site ' + (k + 1) + '">';
       d.addEventListener('click', () => openZoom(order, k));
       return { im, el: d };
     });
