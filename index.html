@@ -400,13 +400,11 @@ function tick(){
 tick(); setInterval(tick, 30000);
 $('#marq').innerHTML = CLIENT_LINE.concat(CLIENT_LINE).map(c => '<span>' + esc(c) + '</span>').join('');
 (function hero(){
-  const p = FEATURED.map(id => byId[id]).find(Boolean) || PROJECTS[0];
-  if (!p) return;
+  // own hero picture (Site/Hero: Hero_master_v04.psd -> Hero/Export/Hero_v05_final_5440x3060.jpg), not a project cover -> no click
   const pic = $('#heroPic');
-  pic.src = p.images[0].f; pic.alt = p.title;
   pic.onload = () => $('#heroImg').classList.add('in');
-  $('#heroImg').style.cursor = 'pointer';
-  $('#heroImg').addEventListener('click', () => go(p.id));
+  pic.alt = 'Evgeny Shcherbin in a white studio among 3D icons of his tools: Blender, Photoshop, Illustrator, CorelDRAW, ChatGPT, Claude';
+  pic.src = 'img/hero/hero.jpg';
 })();
 
 /* ---------- cards ---------- */
