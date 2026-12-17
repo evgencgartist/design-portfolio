@@ -191,7 +191,6 @@ footer{padding:20px var(--gutter) 32px;border-top:1px solid var(--line);display:
 #case .meta dd{margin:0}
 #case .meta dd a{color:inherit;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
 #case .meta dd a:hover{text-decoration-color:var(--ink)}
-#case .meta dd .tg{font-family:var(--mono);font-size:11px;color:var(--mute);margin-left:4px}
 #case .imgs{padding:0 var(--gutter);display:grid;grid-template-columns:repeat(2,1fr);gap:clamp(12px,1.6vw,24px)}
 #case .imgs figure{margin:0;grid-column:span 2;background:var(--bg2);border-radius:4px;overflow:hidden;cursor:zoom-in}
 #case .imgs figure.lock{cursor:default}
@@ -669,7 +668,7 @@ function openCase(p, wantLive){
     + (live ? '<dt>Live</dt><dd>' + [p.video && p.video.length ? 'film' : '', nReal ? 'photo report' : ''].filter(Boolean).join(' · ') + '</dd>' : '')
     // co-authored projects: my part, then each co-author with a Telegram link
     + (p.role ? '<dt>My part</dt><dd>' + esc(p.role) + '</dd>' : '')
-    + (p.credits || []).map(c => '<dt>' + esc(c.role) + '</dt><dd>' + (c.tg ? '<a href="https://t.me/' + esc(c.tg) + '" target="_blank" rel="noopener">' + esc(c.name) + '</a> <span class="tg">@' + esc(c.tg) + '</span>' : esc(c.name)) + '</dd>').join('');
+    + (p.credits || []).map(c => '<dt>' + esc(c.role) + '</dt><dd>' + (c.tg ? '<a href="https://t.me/' + esc(c.tg) + '" target="_blank" rel="noopener">' + esc(c.name) + '</a>' : esc(c.name)) + '</dd>').join('');
   $('#switch').classList.toggle('show', live);
   renderDesign(p); renderLive(p);
   mode = (wantLive && live) ? 'live' : 'design';
