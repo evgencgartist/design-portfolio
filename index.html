@@ -254,12 +254,6 @@ footer{padding:20px var(--gutter) 32px;border-top:1px solid var(--line);display:
   #case .film .play{width:68px;height:68px;margin:-34px 0 0 -34px}
   #zm .arr{width:40px;height:64px}
 }
-@media (prefers-reduced-motion:reduce){
-  html{scroll-behavior:auto}
-  .marq .t{animation:none}
-  .rv{opacity:1;transform:none;transition:none}
-  .card .pic img,.hero .img img{transition:none}
-}
 </style>
 </head>
 <body>
@@ -377,7 +371,8 @@ document.addEventListener('contextmenu', e => { if (e.target.closest('img, figur
 document.addEventListener('dragstart', e => { if (e.target.closest('img, figure, .collage, .film, #zm')) e.preventDefault(); });
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const byId = Object.fromEntries(PROJECTS.map(p => [p.id, p]));
-const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+// prefers-reduced-motion is ignored on purpose (user, 18.12.2026): phones report it when animations are off in the system settings,
+// and the site stood still there; the motion here is mild (slow brand line, fades, the wipe)
 let kind = 'all';
 
 /* ---------- header, time, marquee, hero ---------- */
@@ -418,8 +413,7 @@ function card(p, big){
 }
 
 /* preview engine: the wipe eases toward its target (inertia). Mouse: the target is the cursor, on leave it slides off to
-   the left. Touch: the target follows the scroll (cover low on the screen, live photo by the middle) and a sideways drag.
-   On touch it ignores "reduce motion": the visitor's own scroll moves it, and it is the only sign that a live photo exists */
+   the left. Touch: the target follows the scroll (cover low on the screen, live photo by the middle) and a sideways drag */
 const touchUI = !matchMedia('(hover:hover) and (pointer:fine)').matches;   // hover alone is not enough: some Samsung phones report it
 const ST = new WeakMap();
 function stateOf(pic){ let st = ST.get(pic); if (!st) { st = { x: 0, tx: 0, k: 0, run: false }; ST.set(pic, st); } return st; }
@@ -450,7 +444,7 @@ document.addEventListener('pointerdown', e => {
 });
 document.addEventListener('pointermove', e => {
   if (e.pointerType === 'mouse') {
-    const pic = !reduce && livePic(e);
+    const pic = livePic(e);
     if (pic) wipeTo(pic, Math.max(0, e.clientX - pic.getBoundingClientRect().left));
     return;
   }
@@ -537,7 +531,6 @@ function buildClients(){
 /* ---------- reveal on scroll ---------- */
 let io;
 function observe(){
-  if (reduce) { document.querySelectorAll('.rv').forEach(e => e.classList.add('in')); return; }
   io = io || new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { rootMargin: '0px 0px -8% 0px' });
   document.querySelectorAll('.rv:not(.in)').forEach(e => io.observe(e));
 }
@@ -664,7 +657,6 @@ function setMode(next, push){
   $('#switch').classList.toggle('live', mode === 'live');
   if (push !== false) history.replaceState(null, '', '#/' + cur.id + (mode === 'live' ? '-live' : ''));
   const box = $('#content');
-  if (reduce) { applyMode(); return; }
   busy = true;
   box.classList.add('fade');
   setTimeout(() => {
@@ -699,7 +691,7 @@ function openCase(p, wantLive){
   document.title = p.title + ' — Evgeny Shcherbin';
   const el = $('#case');
   const show = () => { el.classList.add('open'); document.body.classList.add('lock'); if (!same) el.scrollTop = 0; const col = $('#caseLive .collage'); if (col && mode === 'live') layoutCollage(col); };
-  if (document.startViewTransition && !reduce && !same) document.startViewTransition(show); else show();
+  if (document.startViewTransition && !same) document.startViewTransition(show); else show();
 }
 function closeCase(){
   closeZoom();   // Back / hash change while the lightbox is open: it must not stay over the home page (zstep would hit cur = null)
@@ -707,7 +699,7 @@ function closeCase(){
   cur = null;
   const el = $('#case');
   const hide = () => { el.classList.remove('open'); document.body.classList.remove('lock'); };
-  if (document.startViewTransition && !reduce) document.startViewTransition(hide); else hide();
+  if (document.startViewTransition) document.startViewTransition(hide); else hide();
   document.title = 'Evgeny Shcherbin — Brand activation & 3D designer';
   scrollTo({ top: scrollBefore, behavior: 'instant' });
 }
