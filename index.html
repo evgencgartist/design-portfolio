@@ -418,26 +418,27 @@ function card(p, big){
 }
 
 /* preview engine: the wipe eases toward its target (inertia). Mouse: the target is the cursor, on leave it slides off to
-   the left. Touch: the target follows the scroll (cover low on the screen, live photo by the middle) and a sideways drag */
+   the left. Touch: the target follows the scroll (cover low on the screen, live photo by the middle) and a sideways drag.
+   On touch it ignores "reduce motion": the visitor's own scroll moves it, and it is the only sign that a live photo exists */
 const touchUI = !matchMedia('(hover:hover) and (pointer:fine)').matches;   // hover alone is not enough: some Samsung phones report it
 const ST = new WeakMap();
 function stateOf(pic){ let st = ST.get(pic); if (!st) { st = { x: 0, tx: 0, k: 0, run: false }; ST.set(pic, st); } return st; }
-function picLoop(pic){
-  const st = stateOf(pic);
-  st.x += (st.tx - st.x) * .16;
+function picLoop(pic, now){
+  const st = stateOf(pic), dt = Math.max(0, Math.min(now - st.last, 50)); st.last = now;
+  st.x += (st.tx - st.x) * (1 - Math.exp(-dt / 96));   // by time, not by frame: same speed on 60 and 120 Hz screens
   pic.style.setProperty('--mx', st.x + 'px'); pic.style.setProperty('--k', st.k + 'px');
   if (Math.abs(st.tx - st.x) < .5) { st.run = false; if (st.tx < 0) pic.classList.remove('fx'); return; }
-  requestAnimationFrame(() => picLoop(pic));
+  requestAnimationFrame(t => picLoop(pic, t));
 }
 function wipeTo(pic, x){   // x: edge position in px from the left side of the picture; negative = closed
   const st = stateOf(pic), h = pic.offsetHeight, out = -h * .2, open = pic.classList.contains('fx');
   if (x < 0 && !open) return;
   if (!open) { st.x = out; pic.classList.add('fx'); }
   st.tx = x < 0 ? out : x; st.k = h / 2 * Math.tan(8 * Math.PI / 180);
-  if (!st.run) { st.run = true; requestAnimationFrame(() => picLoop(pic)); }
+  if (!st.run) { st.run = true; st.last = performance.now(); requestAnimationFrame(t => picLoop(pic, t)); }
 }
 function restOf(pic){   // where the edge stands when nobody drags it
-  if (!touchUI || reduce) return -1;
+  if (!touchUI) return -1;
   const r = pic.getBoundingClientRect(), H = innerHeight, t = (H * .72 - (r.top + r.height / 2)) / (H * .28);
   return t <= 0 ? -1 : Math.min(t, 1) * r.width * 1.12;   // 1.12: the slanted edge leaves the frame completely
 }
@@ -469,7 +470,7 @@ document.addEventListener('pointerout', e => {
 });
 let wipeTick = false;
 function scrollWipes(){
-  if (!touchUI || reduce || wipeTick) return;
+  if (!touchUI || wipeTick) return;
   wipeTick = true;
   requestAnimationFrame(() => {
     wipeTick = false;
