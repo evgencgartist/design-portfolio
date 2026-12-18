@@ -870,10 +870,12 @@ document.addEventListener('keydown', e => {
 });
 
 /* ---------- phone navigation ---------- */
-/* the pill stays out of the first screen (it would cover the top picture; Telegram and Email are there anyway), then stands still;
-   the knob shows the section on the screen. element.animate, not transitions: see setMode */
+/* the pill is called by scrolling (user, 18.12.2026): a small move of the page brings it up, PN_REST ms after the last move it leaves,
+   so nothing stands over the pictures while they are looked at. Never on the first screen: it would cover the top picture, and Telegram
+   and Email are there anyway. The knob shows the section on the screen. element.animate, not transitions: see setMode */
+const PN_MOVE = 24, PN_REST = 2200;   // px, ms
 const pn = $('#pn'), pnLinks = [...pn.querySelectorAll('a')], pnKnob = pn.querySelector('.knob');
-let pnCur = null, pnFly = 0, pnTick = false;
+let pnCur = null, pnFly = 0, pnTick = false, pnFrom = null, pnRest = 0, pnOut = null;   // pnFrom: where the visitor began to scroll
 function pnPlace(){ if (pnCur) { pnKnob.style.left = pnCur.offsetLeft + 'px'; pnKnob.style.width = pnCur.offsetWidth + 'px'; } }
 function pnMark(a){
   if (a === pnCur) return;
@@ -884,28 +886,45 @@ function pnMark(a){
   pnPlace();
   if (slide) pnKnob.animate([{ left, width }, { left: pnKnob.style.left, width: pnKnob.style.width }], { duration: 420, easing: EASE });
 }
+function pnShow(show){
+  const there = pn.classList.contains('on');
+  if (show === (there && !pnOut)) return;
+  const { opacity, transform } = getComputedStyle(pn), away = { opacity: 0, transform: 'translateY(14px)' };
+  pn.getAnimations().forEach(x => x.cancel()); pnOut = null;
+  if (show) {
+    pn.classList.add('on');
+    pn.animate([there ? { opacity, transform } : away, { opacity: 1, transform: 'none' }], { duration: 380, easing: EASE });
+  } else {
+    pnFrom = null;
+    const out = pnOut = pn.animate([{ opacity, transform }, away], { duration: 260, easing: 'ease-in', fill: 'forwards' });
+    out.onfinish = () => { pn.classList.remove('on'); out.cancel(); pnOut = null; };
+  }
+}
+function pnStay(){ clearTimeout(pnRest); pnRest = setTimeout(() => pnShow(false), PN_REST); }
 function pnUpdate(){
   pnTick = false;
   if (cur || !matchMedia('(max-width:640px)').matches) return;
-  const gap = innerHeight - $('#top .img').getBoundingClientRect().bottom, on = pn.classList.contains('on');
-  if (!on && gap > 84) {
-    pn.classList.add('on');
-    pn.animate([{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }], { duration: 460, easing: EASE });
-  } else if (on && gap < 56) pn.classList.remove('on');
+  const gap = innerHeight - $('#top .img').getBoundingClientRect().bottom;
+  if (gap < 56) { if (pn.classList.contains('on')) pnShow(false); }
+  else if (gap > 84 && pnFrom !== null && Math.abs(scrollY - pnFrom) > PN_MOVE) pnShow(true);
   if (pnFly) return;   // on the way to a tapped section: the knob is already there
   const end = scrollY + innerHeight >= document.documentElement.scrollHeight - 4;
   pnMark(end ? pnLinks[pnLinks.length - 1] : pnLinks.filter(a => $(a.hash).getBoundingClientRect().top <= innerHeight * .45).pop() || pnLinks[0]);
 }
 function pnAsk(){
+  pnStay();
   if (pnFly) { clearTimeout(pnFly); pnFly = setTimeout(() => { pnFly = 0; pnUpdate(); }, 200); }   // arrived: no scroll for 200 ms
   if (!pnTick) { pnTick = true; requestAnimationFrame(pnUpdate); }
 }
 addEventListener('scroll', pnAsk, { passive: true });
+// only the visitor's own scrolling counts, not the page going back to its place after a project
+addEventListener('touchstart', () => { if (pnOut || !pn.classList.contains('on')) pnFrom = scrollY; }, { passive: true });
+['wheel', 'keydown'].forEach(t => addEventListener(t, () => { if (pnFrom === null) pnFrom = scrollY; }, { passive: true }));
 addEventListener('resize', () => { pnPlace(); pnAsk(); });
 if (document.fonts) document.fonts.ready.then(pnPlace);
 pn.addEventListener('click', e => {
   const a = e.target.closest('a'); if (!a) return;
-  e.preventDefault();
+  e.preventDefault(); pnStay();
   const to = $(a.hash), far = Math.abs(to.getBoundingClientRect().top) > innerHeight * 3;
   pnMark(a); clearTimeout(pnFly); pnFly = setTimeout(() => { pnFly = 0; pnUpdate(); }, 400);
   if (location.hash !== a.hash) history.pushState(null, '', a.hash);
