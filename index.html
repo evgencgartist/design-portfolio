@@ -75,12 +75,12 @@ section{padding:clamp(56px,8vw,112px) var(--gutter) 0}
 
 /* featured */
 .feat{display:grid;grid-template-columns:repeat(2,1fr);gap:clamp(24px,3vw,44px) clamp(16px,2.4vw,32px)}
-.card{cursor:pointer;text-decoration:none;color:inherit;display:block}
+.card{cursor:pointer;text-decoration:none;color:inherit;display:block;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 .card .pic{position:relative;overflow:hidden;border-radius:4px;background:var(--bg2);aspect-ratio:4/3}
 .feat .card:nth-child(4n+1) .pic,.feat .card:nth-child(4n+4) .pic{aspect-ratio:16/10}
 .card .pic img{width:100%;height:100%;object-fit:cover;transition:transform .9s var(--ease)}
 /* preview reveal: a slanted edge follows the cursor, the second image is laid over the cover to its left (line removed 15.12.2026) */
-.card .pic{--mx:-200px;--k:0px;touch-action:pan-y pinch-zoom}   /* a sideways finger drag moves the wipe, up/down still scrolls */
+.card .pic{--mx:-200px;--k:0px;touch-action:pan-y pinch-zoom}   /* sideways the finger moves the wipe, up/down still scrolls */
 .card .pic img.alt{position:absolute;inset:0;opacity:0}
 .card .pic img.alt:not(.ok){visibility:hidden}   /* until fully loaded: no half-decoded preview under the wipe */
 .card .pic.fx img.alt{opacity:1;clip-path:polygon(0 0,calc(var(--mx) + var(--k)) 0,calc(var(--mx) - var(--k)) 100%,0 100%)}
@@ -412,70 +412,84 @@ function card(p, big){
   return a;
 }
 
-/* preview engine: the wipe eases toward its target (inertia). Mouse: the target is the cursor, on leave it slides off to
-   the left. Touch: the target follows the scroll (cover low on the screen, live photo by the middle) and a sideways drag */
+/* preview engine: the wipe eases toward its target (inertia). Mouse: the target is the cursor, on leave it slides off to the left.
+   Touch (user, 18.12.2026): when a card is scrolled into the middle of the screen the edge peeks out a little; while a finger is on
+   the picture, scrolling or not, the edge comes to the finger and follows it; on release it slides off completely */
 const touchUI = !matchMedia('(hover:hover) and (pointer:fine)').matches;   // hover alone is not enough: some Samsung phones report it
 const ST = new WeakMap();
-function stateOf(pic){ let st = ST.get(pic); if (!st) { st = { x: 0, tx: 0, k: 0, run: false }; ST.set(pic, st); } return st; }
+function stateOf(pic){ let st = ST.get(pic); if (!st) { st = { x: 0, tx: 0, k: 0, tau: 96, run: false, zone: false, timer: 0 }; ST.set(pic, st); } return st; }
 function picLoop(pic, now){
   const st = stateOf(pic), dt = Math.max(0, Math.min(now - st.last, 50)); st.last = now;
-  st.x += (st.tx - st.x) * (1 - Math.exp(-dt / 96));   // by time, not by frame: same speed on 60 and 120 Hz screens
+  st.x += (st.tx - st.x) * (1 - Math.exp(-dt / st.tau));   // by time, not by frame: same speed on 60 and 120 Hz screens
   pic.style.setProperty('--mx', st.x + 'px'); pic.style.setProperty('--k', st.k + 'px');
   if (Math.abs(st.tx - st.x) < .5) { st.run = false; if (st.tx < 0) pic.classList.remove('fx'); return; }
   requestAnimationFrame(t => picLoop(pic, t));
 }
-function wipeTo(pic, x){   // x: edge position in px from the left side of the picture; negative = closed
-  const st = stateOf(pic), h = pic.offsetHeight, out = -h * .2, open = pic.classList.contains('fx');
+function wipeTo(pic, x, tau = 96){   // x: edge position in px from the left side of the picture, negative = closed; tau: ms, larger = softer
+  const st = stateOf(pic), h = pic.offsetHeight || 100, out = -h * .2, open = pic.classList.contains('fx');
   if (x < 0 && !open) return;
   if (!open) { st.x = out; pic.classList.add('fx'); }
-  st.tx = x < 0 ? out : x; st.k = h / 2 * Math.tan(8 * Math.PI / 180);
+  st.tx = x < 0 ? out : x; st.k = h / 2 * Math.tan(8 * Math.PI / 180); st.tau = tau;
   if (!st.run) { st.run = true; st.last = performance.now(); requestAnimationFrame(t => picLoop(pic, t)); }
 }
-function restOf(pic){   // where the edge stands when nobody drags it
-  if (!touchUI) return -1;
-  const r = pic.getBoundingClientRect(), H = innerHeight, t = (H * .72 - (r.top + r.height / 2)) / (H * .28);
-  return t <= 0 ? -1 : Math.min(t, 1) * r.width * 1.12;   // 1.12: the slanted edge leaves the frame completely
-}
 const livePic = e => { const pic = e.target.closest && e.target.closest('.card .pic'); return pic && pic.querySelector('.alt') ? pic : null; };
-let drag = null;
-document.addEventListener('pointerdown', e => {
-  const pic = e.pointerType !== 'mouse' && e.isPrimary && livePic(e);
-  drag = pic ? { pic, x: e.clientX, y: e.clientY, on: false } : null;
-});
 document.addEventListener('pointermove', e => {
-  if (e.pointerType === 'mouse') {
-    const pic = livePic(e);
-    if (pic) wipeTo(pic, Math.max(0, e.clientX - pic.getBoundingClientRect().left));
-    return;
-  }
-  if (!drag) return;
-  const dx = Math.abs(e.clientX - drag.x), dy = Math.abs(e.clientY - drag.y);
-  if (!drag.on && dx > 6 && dx > dy) drag.on = true;
-  if (drag.on) wipeTo(drag.pic, Math.max(0, e.clientX - drag.pic.getBoundingClientRect().left));
+  const pic = e.pointerType === 'mouse' && livePic(e);
+  if (pic) wipeTo(pic, Math.max(0, e.clientX - pic.getBoundingClientRect().left));
 });
-['pointerup', 'pointercancel'].forEach(t => document.addEventListener(t, () => {
-  if (!drag) return;
-  const d = drag; drag = null;
-  if (d.on) wipeTo(d.pic, restOf(d.pic));
-}));
 document.addEventListener('pointerout', e => {
-  if (e.pointerType !== 'mouse') return;
-  const pic = livePic(e); if (pic && !pic.contains(e.relatedTarget)) wipeTo(pic, restOf(pic));
+  const pic = e.pointerType === 'mouse' && livePic(e);
+  if (pic && !pic.contains(e.relatedTarget)) wipeTo(pic, -1);
 });
-let wipeTick = false;
-function scrollWipes(){
-  if (!touchUI || wipeTick) return;
-  wipeTick = true;
+/* finger: touch events, not pointer events - they keep coming while the page scrolls under the finger */
+let held = null, heldAt = 0, heldX = 0, heldMoved = false, noClickUntil = 0;
+function toFinger(e){
+  const r = held.getBoundingClientRect(), x = e.touches[0].clientX;
+  if (Math.abs(x - heldX) > 10) heldMoved = true;
+  wipeTo(held, Math.max(0, Math.min(x - r.left, r.width)), 120);
+}
+function letGo(){
+  if (!held) return;
+  if (heldMoved || performance.now() - heldAt > 350) noClickUntil = performance.now() + 400;   // it was a look, not a tap
+  wipeTo(held, -1, 170); held = null;
+}
+document.addEventListener('touchstart', e => {
+  letGo();
+  const pic = e.touches.length === 1 && livePic(e); if (!pic) return;
+  held = pic; heldAt = performance.now(); heldX = e.touches[0].clientX; heldMoved = false;
+  clearTimeout(stateOf(pic).timer); toFinger(e);
+}, { passive: true });
+document.addEventListener('touchmove', e => { if (held) e.touches.length === 1 ? toFinger(e) : letGo(); }, { passive: true });
+['touchend', 'touchcancel'].forEach(t => document.addEventListener(t, letGo, { passive: true }));
+document.addEventListener('click', e => {
+  if (performance.now() < noClickUntil && livePic(e)) { e.preventDefault(); e.stopPropagation(); }
+}, true);
+/* peek: once per approach the edge slides out, then settles as a narrow strip until the card is touched or leaves the middle */
+function peek(pic){
+  const st = stateOf(pic), w = pic.offsetWidth;
+  st.timer = setTimeout(() => {
+    wipeTo(pic, w * .19, 190);
+    st.timer = setTimeout(() => wipeTo(pic, w * .1, 260), 800);
+  }, 120);   // a card flung past does not peek
+}
+let peekTick = false;
+function watchPeeks(){
+  if (!touchUI || peekTick) return;
+  peekTick = true;
   requestAnimationFrame(() => {
-    wipeTick = false;
+    peekTick = false;
     document.querySelectorAll('.card .pic img.alt').forEach(im => {
-      const pic = im.parentNode;
-      if (pic.offsetHeight && !(drag && drag.on && drag.pic === pic)) wipeTo(pic, restOf(pic));
+      const pic = im.parentNode, r = pic.getBoundingClientRect(), st = stateOf(pic), c = (r.top + r.height / 2) / innerHeight;
+      const zone = r.height > 0 && c > .22 && c < .66;
+      if (zone === st.zone) return;
+      st.zone = zone; clearTimeout(st.timer);
+      if (pic === held) return;
+      if (zone) peek(pic); else wipeTo(pic, -1, 170);
     });
   });
 }
-addEventListener('scroll', scrollWipes, { passive: true });
-addEventListener('resize', scrollWipes);
+addEventListener('scroll', watchPeeks, { passive: true });
+addEventListener('resize', watchPeeks);
 
 /* ---------- featured ---------- */
 (function featured(){
@@ -511,7 +525,7 @@ function buildClients(){
     box.appendChild(el);
   });
   observe();
-  scrollWipes();
+  watchPeeks();
 }
 
 /* ---------- index table ---------- */
@@ -770,7 +784,7 @@ document.addEventListener('keydown', e => {
 buildFilters();
 buildClients();
 observe();
-scrollWipes();
+watchPeeks();
 route();
 </script>
 </body>
