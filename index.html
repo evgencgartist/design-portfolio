@@ -231,6 +231,9 @@ footer{padding:20px var(--gutter) 32px;border-top:1px solid var(--line);display:
 #zm .arr svg{width:26px;height:26px;stroke:currentColor;fill:none;stroke-width:1.2;stroke-linecap:round;stroke-linejoin:round}
 #zm .prev{left:12px}#zm .next{right:12px}
 
+/* ---------- phone navigation ---------- */
+.pn{display:none}   /* the header links as a pill under the thumb, up to 640 px (user, 18.12.2026); looks like the Design / Live switch */
+
 /* ---------- tap areas ---------- */
 /* invisible: text links and small buttons answer on at least 44 px of height, the look does not change */
 .hd .name,.hd nav a,.hero .cta a,.filters button,.showall,.contact .big a,.contact .links a,#caseBack,#caseNextTop,#case .meta dd a{position:relative}
@@ -268,6 +271,13 @@ footer{padding:20px var(--gutter) 32px;border-top:1px solid var(--line);display:
   #case .imgs figure.sheet{width:100%}
   .hd{grid-template-columns:1fr auto}
   .hd nav{display:none}
+  .pn{position:fixed;left:0;right:0;bottom:calc(14px + env(safe-area-inset-bottom,0px));width:max-content;margin:0 auto;z-index:10;display:flex;padding:4px;border-radius:999px;background:var(--bg2);border:1px solid var(--line);box-shadow:0 6px 24px rgba(20,20,20,.12);visibility:hidden}
+  .pn.on{visibility:visible}
+  section[id]{scroll-margin-top:20px}   /* a tapped section: air between its heading and the header */
+  .pn a{position:relative;z-index:1;height:40px;padding:0 15px;font:500 14px/40px var(--sans);color:var(--ink2);text-decoration:none;-webkit-tap-highlight-color:transparent}
+  .pn a::after{content:"";position:absolute;inset:-6px 0}
+  .pn a[aria-current]{color:var(--ink)}
+  .pn .knob{position:absolute;top:4px;bottom:4px;border-radius:999px;background:#fff;box-shadow:0 1px 3px rgba(20,20,20,.12),0 0 0 1px rgba(20,20,20,.04)}
   .client .grid{grid-template-columns:1fr}
   .idx td.k,.idx th.k,.idx td.c,.idx th.c{display:none}
   #case .nav{grid-template-columns:1fr}
@@ -276,7 +286,7 @@ footer{padding:20px var(--gutter) 32px;border-top:1px solid var(--line);display:
   #case .top .switch{grid-column:1/-1;grid-row:2}
   #case .top .cnt{display:none}
   #case .film .play{width:68px;height:68px;margin:-34px 0 0 -34px}
-  footer{letter-spacing:0}
+  footer{letter-spacing:0;padding-bottom:calc(88px + env(safe-area-inset-bottom,0px))}   /* the pill stands below the last line */
   /* lightbox on a phone: the photo takes the full width, the arrows stand below it, under the thumb */
   #zm .bar{padding-left:16px}
   #zm .arr{width:64px;height:56px;top:auto;bottom:12px;transform:none}
@@ -352,6 +362,8 @@ footer{padding:20px var(--gutter) 32px;border-top:1px solid var(--line);display:
 </section>
 
 <footer><span>© 2025–2026 Evgeny Shcherbin</span><span>Client names and marks belong to their owners</span></footer>
+
+<nav class="pn" id="pn" aria-label="Sections"><span class="knob"></span><a href="#work">Work</a><a href="#index">Index</a><a href="#about">About</a><a href="#contact">Contact</a></nav>
 
 <div id="case" role="dialog" aria-modal="true" aria-label="Project">
   <div class="top">
@@ -857,12 +869,58 @@ document.addEventListener('keydown', e => {
   }
 });
 
+/* ---------- phone navigation ---------- */
+/* the pill stays out of the first screen (it would cover the top picture; Telegram and Email are there anyway), then stands still;
+   the knob shows the section on the screen. element.animate, not transitions: see setMode */
+const pn = $('#pn'), pnLinks = [...pn.querySelectorAll('a')], pnKnob = pn.querySelector('.knob');
+let pnCur = null, pnFly = 0, pnTick = false;
+function pnPlace(){ if (pnCur) { pnKnob.style.left = pnCur.offsetLeft + 'px'; pnKnob.style.width = pnCur.offsetWidth + 'px'; } }
+function pnMark(a){
+  if (a === pnCur) return;
+  const { left, width } = getComputedStyle(pnKnob), slide = pnCur && pn.classList.contains('on');
+  pnCur = a;
+  pnLinks.forEach(x => x === a ? x.setAttribute('aria-current', 'true') : x.removeAttribute('aria-current'));
+  pnKnob.getAnimations().forEach(x => x.cancel());
+  pnPlace();
+  if (slide) pnKnob.animate([{ left, width }, { left: pnKnob.style.left, width: pnKnob.style.width }], { duration: 420, easing: EASE });
+}
+function pnUpdate(){
+  pnTick = false;
+  if (cur || !matchMedia('(max-width:640px)').matches) return;
+  const gap = innerHeight - $('#top .img').getBoundingClientRect().bottom, on = pn.classList.contains('on');
+  if (!on && gap > 84) {
+    pn.classList.add('on');
+    pn.animate([{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }], { duration: 460, easing: EASE });
+  } else if (on && gap < 56) pn.classList.remove('on');
+  if (pnFly) return;   // on the way to a tapped section: the knob is already there
+  const end = scrollY + innerHeight >= document.documentElement.scrollHeight - 4;
+  pnMark(end ? pnLinks[pnLinks.length - 1] : pnLinks.filter(a => $(a.hash).getBoundingClientRect().top <= innerHeight * .45).pop() || pnLinks[0]);
+}
+function pnAsk(){
+  if (pnFly) { clearTimeout(pnFly); pnFly = setTimeout(() => { pnFly = 0; pnUpdate(); }, 200); }   // arrived: no scroll for 200 ms
+  if (!pnTick) { pnTick = true; requestAnimationFrame(pnUpdate); }
+}
+addEventListener('scroll', pnAsk, { passive: true });
+addEventListener('resize', () => { pnPlace(); pnAsk(); });
+if (document.fonts) document.fonts.ready.then(pnPlace);
+pn.addEventListener('click', e => {
+  const a = e.target.closest('a'); if (!a) return;
+  e.preventDefault();
+  const to = $(a.hash), far = Math.abs(to.getBoundingClientRect().top) > innerHeight * 3;
+  pnMark(a); clearTimeout(pnFly); pnFly = setTimeout(() => { pnFly = 0; pnUpdate(); }, 400);
+  if (location.hash !== a.hash) history.pushState(null, '', a.hash);
+  // far: straight there, so the phone does not load every picture on the way
+  to.scrollIntoView({ behavior: far ? 'instant' : 'smooth' });
+  if (far) to.animate([{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }], { duration: 460, easing: EASE });
+});
+
 /* ---------- init ---------- */
 buildFilters();
 buildClients();
 observe();
 watchScroll();
 route();
+pnUpdate();
 </script>
 </body>
 </html>
