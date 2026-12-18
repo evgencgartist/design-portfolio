@@ -278,9 +278,9 @@ footer{padding:20px var(--gutter) 32px;border-top:1px solid var(--line);display:
   .pn a{position:relative;height:40px;padding:0 15px;font:500 14px/40px var(--sans);color:var(--ink2);text-decoration:none;-webkit-tap-highlight-color:transparent}
   .pn a::after{content:"";position:absolute;inset:-6px 0}
   .pn a[aria-current]{color:var(--ink)}
-  .pn svg{position:absolute;top:18px;width:14px;height:14px;stroke:var(--ink2);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  .pn svg{position:absolute;pointer-events:none;top:18px;width:14px;height:14px;stroke:var(--ink2);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
   .pn button{position:absolute;top:0;bottom:0;pointer-events:auto;-webkit-tap-highlight-color:transparent}
-  .pn.full .bar,.pn.full a{pointer-events:auto}
+  .pn.full{pointer-events:auto}
   .pn.full button{display:none}
   section[id]{scroll-margin-top:20px}   /* a tapped section: air between its heading and the header */
   .client .grid{grid-template-columns:1fr}
@@ -880,38 +880,48 @@ document.addEventListener('keydown', e => {
    sections, when the page is pulled back up, or on a tap; folds again on the way down or at rest. The idea is the iOS 26 tab bar:
    minimise, do not hide (user, 18.12.2026). element.animate, not transitions: see setMode */
 const PN_UP = 100, PN_REST = 1800, PN_TAP = 4000;   // px back up to open; ms open at rest; ms open after a tap
+const PN_RIDE = 820, PN_WAY = 1.6, PN_OFF = .28;   // a ride to a section: ms of a far one; screens shown of a far one, over twice that; part of the time to gather speed
 const pn = $('#pn'), pnLinks = [...pn.querySelectorAll('a')], [pnBar, pnKnob] = pn.querySelectorAll('span'), pnChev = pn.querySelector('svg'), pnOpen = pn.querySelector('button');
-let pnState = 'off', pnCur = null, pnFly = 0, pnTick = false, pnRest = 0, pnHand = false, pnStop = null, pnShut = 0, pnWide = innerWidth;
-// pnFly: on the way to a tapped section; pnStop: where that ended; pnHand: the visitor scrolls, not the page itself; pnShut: folding, links still take a tap
-const pnWay = { y: 0, dir: 0, from: 0 };   // last position, direction, where this direction began
+let pnState = 'off', pnCur = null, pnTick = false, pnRest = 0, pnShut = 0, pnFold = 0, pnRide = 0, pnWide = innerWidth;
+let pnHand = false, pnHeld = false;   // the visitor scrolls, not the page itself; a tapped section stays marked until the visitor scrolls
+const pnWay = { y: 0, dir: 0, from: 0 };   // last position, direction, where the visitor's pull in this direction began
+
 function pnSet(el, to, ms, delay = 0){   // go to a style from wherever the element stands now, also in the middle of a move
   const was = getComputedStyle(el), from = Object.fromEntries(Object.keys(to).map(k => [k, was[k]]));
   el.getAnimations().forEach(x => x.cancel());
   Object.assign(el.style, to);
   return ms ? el.animate([from, to], { duration: ms, delay, easing: EASE, fill: 'backwards' }) : null;
 }
+function pnName(a, x, from, ms, delay){   // a name comes to x from a place nearby, or goes out where it stands: while the pill folds a tap must not meet a wrong one
+  if (getComputedStyle(a).opacity === '0') a.style.transform = 'translateX(' + from + 'px)';
+  pnSet(a, x === null ? { opacity: '0', transform: getComputedStyle(a).transform } : { opacity: '1', transform: 'translateX(' + x + 'px)' }, ms, delay);
+}
 function pnPose(ms){
   if (!pnCur) return;
-  const full = pnState === 'full', W = pn.offsetWidth, mid = a => a.offsetLeft + a.offsetWidth / 2, text = pnCur.offsetWidth - 30;
-  const mini = text + 48, side = (W - mini) / 2 + 'px', to = 'translateX(' + (full ? 0 : W / 2 - 8 - mid(pnCur)) + 'px)';   // mini: 16 + name + 5 + arrow 14 + 13
+  const full = pnState === 'full', W = pn.offsetWidth, toMid = a => W / 2 - a.offsetLeft - a.offsetWidth / 2, text = pnCur.offsetWidth - 30;
+  const side = (W - text - 48) / 2 + 'px', x = toMid(pnCur) - 8;   // capsule: 16 + name + 5 + arrow 14 + 13
   pnSet(pnBar, full ? { left: '0px', right: '0px', top: '0px', bottom: '0px' } : { left: side, right: side, top: '8px', bottom: '8px' }, ms);
-  pnSet(pnKnob, { left: pnCur.offsetLeft + 'px', width: pnCur.offsetWidth + 'px', opacity: full ? '1' : '0', transform: to }, ms);
-  pnLinks.forEach(a => pnSet(a, a === pnCur || full ? { opacity: '1', transform: a === pnCur ? to : 'translateX(0px)' } : { opacity: '0', transform: 'translateX(' + (W / 2 - mid(a)) * .4 + 'px)' }, ...(a === pnCur ? [ms] : full ? [ms && 320, 90] : [ms && 150])));   // the others come when there is room for them
-  pnSet(pnChev, { left: W / 2 + text / 2 - 3 + 'px', opacity: full ? '0' : '1', transform: full ? 'translateY(-6px)' : 'translateY(0px)' }, ms && (full ? 120 : 240), full ? 0 : 100);
+  pnSet(pnKnob, { left: pnCur.offsetLeft + 'px', width: pnCur.offsetWidth + 'px', opacity: full ? '1' : '0', transform: 'translateX(' + (full ? 0 : x) + 'px)' }, ms);
+  pnName(pnCur, full ? 0 : x, x, ms);
+  pnLinks.filter(a => a !== pnCur).forEach(a => full ? pnName(a, 0, toMid(a) * .4, ms && 320, 90) : pnName(a, null, 0, ms && 150));   // the others come when there is room for them
+  pnChev.style.left = W / 2 + text / 2 - 3 + 'px';
+  if (full) pnSet(pnChev, { opacity: '0', transform: 'translateY(-6px)' }, ms && 120);
+  else pnSet(pnChev, { opacity: '1', transform: 'translateY(0px)' }, ms && 240, 100);
   pnOpen.style.left = pnOpen.style.right = side;
 }
+function pnAppear(){
+  if (!pn.classList.contains('on')) { pnSet(pn, { opacity: '0', transform: 'translateY(14px)' }); pn.classList.add('on'); }
+  pnPose(0); pnSet(pn, { opacity: '1', transform: 'translateY(0px)' }, 400);
+}
+function pnLeave(){ pnSet(pn, { opacity: '0', transform: 'translateY(14px)' }, 240).onfinish = () => pn.classList.remove('on'); }
 function pnGo(next){
   if (next === pnState) return;
   const was = pnState; pnState = next;
   clearTimeout(pnShut);
-  if (next === 'full') pn.classList.add('full'); else pnShut = setTimeout(() => pn.classList.remove('full'), 340);
+  if (next === 'full') pn.classList.add('full'); else { pnFold = performance.now(); pnShut = setTimeout(() => pn.classList.remove('full'), 500); }   // while it folds its whole place takes taps, not the project under it
   pnOpen.setAttribute('aria-expanded', next === 'full');
   pnWay.dir = 0; pnWay.from = pnWay.y;
-  if (next === 'off') { pnSet(pn, { opacity: '0', transform: 'translateY(14px)' }, 240).onfinish = () => pn.classList.remove('on'); return; }
-  if (was === 'off') {
-    if (!pn.classList.contains('on')) { pnSet(pn, { opacity: '0', transform: 'translateY(14px)' }); pn.classList.add('on'); }
-    pnPose(0); pnSet(pn, { opacity: '1', transform: 'translateY(0px)' }, 400);
-  } else pnPose(next === 'full' ? 420 : 340);
+  if (next === 'off') pnLeave(); else if (was === 'off') pnAppear(); else pnPose(next === 'full' ? 420 : 340);
 }
 function pnMark(a){
   if (a === pnCur) return;
@@ -919,50 +929,62 @@ function pnMark(a){
   pnLinks.forEach(x => x === a ? x.setAttribute('aria-current', 'true') : x.removeAttribute('aria-current'));
   pnPose(pn.classList.contains('on') ? 420 : 0);
 }
-function pnStay(ms){ clearTimeout(pnRest); pnRest = setTimeout(() => { if (pnState === 'full') pnGo('mini'); pnHand = false; }, ms || PN_REST); }
+function pnStay(ms = PN_REST){ clearTimeout(pnRest); pnRest = setTimeout(() => { if (pnState === 'full') pnGo('mini'); pnHand = false; }, ms); }
+
+function pnNext(state, y, gap, pull){   // gap: from the top picture to the bottom of the screen; pull: px the visitor went down, or up if below zero
+  if (gap < 56 || y < 30) return 'off';
+  if (state === 'off') return gap > 84 && y > 60 ? 'mini' : 'off';
+  if (pull <= -PN_UP) return 'full';
+  return pull > 12 ? 'mini' : state;
+}
+const pnEnd = () => document.documentElement.scrollHeight - innerHeight;
+const pnHere = y => y >= pnEnd() - 4 ? pnLinks.at(-1) : pnLinks.filter(a => $(a.hash).getBoundingClientRect().top <= innerHeight * .45).pop() || pnLinks[0];
 function pnUpdate(){
   pnTick = false;
-  const H = innerHeight, w = pnWay, y = Math.max(0, Math.min(scrollY, document.documentElement.scrollHeight - H)), d = Math.sign(y - w.y);
+  const w = pnWay, y = Math.max(0, Math.min(scrollY, pnEnd())), d = Math.sign(y - w.y);
   if (cur || !matchMedia('(max-width:640px)').matches) { w.y = w.from = y; return; }
-  if (d && d !== w.dir) { w.dir = d; w.from = w.y; }
-  if (pnFly || !pnHand) w.from = y;   // the page moves by itself: not a pull up, not a way down
-  w.y = y;
-  if (pnStop !== null && Math.abs(y - pnStop) > 24) pnStop = null;
-  if (!pnFly && pnStop === null) {
-    const end = scrollY + H >= document.documentElement.scrollHeight - 4;
-    pnMark(end ? pnLinks[pnLinks.length - 1] : pnLinks.filter(a => $(a.hash).getBoundingClientRect().top <= H * .45).pop() || pnLinks[0]);
-  }   // else the tapped section stays marked, also when the page is too short to bring it up
-  const gap = H - $('#top .img').getBoundingClientRect().bottom, way = y - w.from;
-  if (gap < 56 || y < 30) pnGo('off');
-  else if (pnState === 'off') { if (gap > 84 && y > 60) pnGo('mini'); }
-  else if (pnFly) return;
-  else if (pnState === 'mini' && pnHand && way <= -PN_UP) pnGo('full');
-  else if (pnState === 'full' && way > 12) pnGo('mini');
+  if (!pnHand) w.from = y; else if (d && d !== w.dir) w.from = w.y;   // a page that moves by itself is not a pull
+  if (pnHand) pnHeld = false;
+  w.dir = d || w.dir; w.y = y;
+  if (!pnHeld) pnMark(pnHere(y));
+  pnGo(pnNext(pnState, y, innerHeight - $('#top .img').getBoundingClientRect().bottom, y - w.from));
 }
-function pnLand(){ pnUpdate(); pnFly = 0; pnStop = pnWay.y; }
-function pnAsk(){
-  pnStay();
-  if (pnFly) { clearTimeout(pnFly); pnFly = setTimeout(pnLand, 200); }   // arrived: no scroll for 200 ms
-  if (!pnTick) { pnTick = true; requestAnimationFrame(pnUpdate); }
+function pnAsk(){ pnStay(); if (!pnTick) { pnTick = true; requestAnimationFrame(pnUpdate); } }
+
+/* a ride to a tapped section: one move for any distance, speeding up t² and braking (1 - t)³ with the same speed where they meet. Some 30 screens
+   lie between Index and Work: then the middle is skipped at full speed. It still feels like one scroll, and the phone does not load every
+   picture on the way: 1 instead of 30 (user, 18.12.2026) */
+const PN_BRAKE = 1 / ((1 - PN_OFF) ** 2 * (1 + PN_OFF / 2)), PN_CUT = 1 - PN_BRAKE * (1 - PN_OFF) ** 3;
+const pnEase = t => t < PN_OFF ? PN_CUT * (t / PN_OFF) ** 2 : 1 - PN_BRAKE * (1 - t) ** 3;
+function pnHalt(){ cancelAnimationFrame(pnRide); }
+function pnGlide(to){
+  pnHalt();
+  const y0 = scrollY, goal = Math.max(0, Math.min(y0 + to.getBoundingClientRect().top - parseFloat(getComputedStyle(to).scrollMarginTop), pnEnd()));
+  const dist = goal - y0, far = innerHeight * PN_WAY, way = Math.abs(dist) > far * 2 ? Math.sign(dist) * far : dist, ms = Math.max(380, PN_RIDE * Math.sqrt(Math.abs(way) / far)), t0 = performance.now();
+  const step = now => {
+    const t = Math.min(1, Math.max(0, now - t0) / ms), s = pnEase(t);
+    scrollTo({ top: t < PN_OFF ? y0 + way * s : goal - way * (1 - s), behavior: 'instant' });
+    if (t < 1) pnRide = requestAnimationFrame(step);
+  };
+  pnRide = requestAnimationFrame(step);
 }
+
 addEventListener('scroll', pnAsk, { passive: true });
-['touchstart', 'touchmove', 'wheel', 'keydown'].forEach(t => addEventListener(t, () => { pnHand = true; }, { passive: true }));
-addEventListener('click', () => { pnHand = false; }, true);   // it was a tap, not a scroll
-['touchmove', 'wheel'].forEach(t => addEventListener(t, () => { clearTimeout(pnFly); pnFly = 0; }, { passive: true }));   // the visitor takes over on the way
-pn.addEventListener('touchstart', () => pnStay(PN_TAP), { passive: true });
+['touchstart', 'touchmove', 'wheel', 'keydown'].forEach(t => addEventListener(t, () => { pnHand = true; pnHalt(); }, { passive: true }));
+addEventListener('click', () => { pnHand = pnHeld = false; }, true);   // it was a tap, not a scroll
+addEventListener('popstate', () => { pnHand = pnHeld = false; pnHalt(); });
 // the browser bar slides in and out: the height changes, the pill does not
 addEventListener('resize', () => { if (innerWidth !== pnWide) { pnWide = innerWidth; pnPose(0); } pnAsk(); });
 if (document.fonts) document.fonts.ready.then(() => pnPose(0));
-pnOpen.addEventListener('click', () => { pnGo('full'); pnStay(PN_TAP); });
 pn.addEventListener('click', e => {
-  const a = e.target.closest('a'); if (!a) return;
-  e.preventDefault(); pnStay();
-  const to = $(a.hash), far = Math.abs(to.getBoundingClientRect().top) > innerHeight * 3;
-  pnMark(a); clearTimeout(pnFly); pnFly = setTimeout(pnLand, 400);
+  const a = e.target.closest('a');
+  e.preventDefault();
+  if (!a || pnState === 'mini' && performance.now() - pnFold > 200) {   // the capsule, or a name the visitor could already see leaving
+    pnGo('full'); pnStay(PN_TAP); return;
+  }
+  pnHeld = true; pnMark(a); pnStay();
   if (location.hash !== a.hash) history.pushState(null, '', a.hash);
-  // far: straight there, so the phone does not load every picture on the way
-  to.scrollIntoView({ behavior: far ? 'instant' : 'smooth' });
-  if (far) to.animate([{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }], { duration: 460, easing: EASE });
+  pnGlide($(a.hash));
 });
 
 /* ---------- init ---------- */
