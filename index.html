@@ -154,12 +154,10 @@ footer{padding:20px var(--gutter) 32px;border-top:1px solid var(--line);display:
 .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--red);flex:none}
 .switch{position:relative;display:none;grid-template-columns:1fr 1fr;padding:4px;border-radius:999px;background:var(--bg2);border:1px solid var(--line);justify-self:center}
 .switch.show{display:inline-grid}
-.switch button{position:relative;z-index:1;min-width:96px;height:36px;padding:0 18px;border-radius:999px;font:500 14px/1 var(--sans);display:inline-flex;align-items:center;justify-content:center;gap:8px;color:var(--ink2);transition:color .35s}
+.switch button{position:relative;z-index:1;min-width:96px;height:36px;padding:0 18px;border-radius:999px;font:500 14px/1 var(--sans);display:inline-flex;align-items:center;justify-content:center;gap:8px;color:var(--ink2);transition:color .35s;-webkit-tap-highlight-color:transparent}
 .switch button.on{color:var(--ink)}
-.switch .knob{position:absolute;top:4px;bottom:4px;left:4px;width:calc(50% - 4px);border-radius:999px;background:#fff;box-shadow:0 1px 3px rgba(20,20,20,.12),0 0 0 1px rgba(20,20,20,.04);transition:transform .5s var(--ease)}
+.switch .knob{position:absolute;top:4px;bottom:4px;left:4px;width:calc(50% - 4px);border-radius:999px;background:#fff;box-shadow:0 1px 3px rgba(20,20,20,.12),0 0 0 1px rgba(20,20,20,.04)}
 .switch.live .knob{transform:translateX(100%)}
-#content{transition:opacity .35s var(--ease),transform .45s var(--ease)}
-#content.fade{opacity:0;transform:translateY(10px)}
 #caseLive{padding:0 var(--gutter)}
 #case .lead{display:flex;align-items:center;gap:10px;margin:0 0 clamp(16px,2vw,24px);color:var(--ink2);font-size:15px}
 #case .film{position:relative;aspect-ratio:16/9;border-radius:4px;overflow:hidden;display:block;background:#0c0c0d;cursor:pointer}
@@ -665,22 +663,26 @@ function applyMode(){
   $('#bDesign').classList.toggle('on', !live);
   $('#bLive').classList.toggle('on', live);
 }
-let busy = false;
+/* Design / Live: the knob slides, the content fades out and the other one rises in. element.animate, not CSS transitions: those jump to
+   the end on the user's phone (18.12.2026). A tap in the middle of a switch turns it around from where it stands */
+const EASE = 'cubic-bezier(.2,.7,.2,1)';
 function setMode(next, push){
-  if (!cur || next === mode || busy) return;
+  if (!cur || next === mode) return;
   if (next === 'live' && !hasLive(cur)) return;
   mode = next;
-  $('#switch').classList.toggle('live', mode === 'live');
-  if (push !== false) history.replaceState(null, '', '#/' + cur.id + (mode === 'live' ? '-live' : ''));
-  const box = $('#content');
-  busy = true;
-  box.classList.add('fade');
-  setTimeout(() => {
+  const live = mode === 'live', knob = $('#switch .knob'), box = $('#content'), from = getComputedStyle(knob).transform, seen = getComputedStyle(box).opacity;
+  [knob, box].forEach(el => el.getAnimations().forEach(a => a.cancel()));
+  $('#switch').classList.toggle('live', live); $('#bDesign').classList.toggle('on', !live); $('#bLive').classList.toggle('on', live);
+  knob.animate([{ transform: from }, { transform: getComputedStyle(knob).transform }], { duration: 480, easing: EASE });
+  if (push !== false) history.replaceState(null, '', '#/' + cur.id + (live ? '-live' : ''));
+  const out = box.animate([{ opacity: seen }, { opacity: 0 }], { duration: 160, easing: 'ease-out', fill: 'forwards' });
+  out.onfinish = () => {
     applyMode();
     const el = $('#case'), top = $('#case .head').getBoundingClientRect().bottom + el.scrollTop - 64;
     if (el.scrollTop > top) el.scrollTo({ top, behavior: 'instant' });
-    requestAnimationFrame(() => { box.classList.remove('fade'); busy = false; });
-  }, 320);
+    out.cancel();
+    box.animate([{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }], { duration: 460, easing: EASE });
+  };
 }
 function openCase(p, wantLive){
   if (!cur) scrollBefore = scrollY;
