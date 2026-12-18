@@ -611,8 +611,8 @@ function renderLive(p){
     const col = document.createElement('div'); col.className = 'collage';
     col._items = order.map((im, k) => {
       const d = document.createElement('div');
-      // tiles are at most ~320 px tall: the thumb is enough; the lead tile takes the card-size copy; the full file is for the zoom only
-      d.innerHTML = dbg(k + 1, (im.src || '').split('/').pop()) + '<img loading="lazy" decoding="async" src="' + esc(k === 0 ? (im.c || im.f) : im.t) + '" alt="' + esc(p.title) + ' — on site ' + (k + 1) + '">';
+      // full files on purpose: the live collage is for looking closely (user, 18.12.2026)
+      d.innerHTML = dbg(k + 1, (im.src || '').split('/').pop()) + '<img loading="lazy" decoding="async" src="' + esc(im.f) + '" alt="' + esc(p.title) + ' — on site ' + (k + 1) + '">';
       d.addEventListener('click', () => openZoom(order, k));
       return { im, el: d };
     });
