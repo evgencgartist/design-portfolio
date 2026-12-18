@@ -207,15 +207,6 @@ footer{padding:20px var(--gutter) 32px;border-top:1px solid var(--line);display:
 #case .imgs .grp h2{font:400 clamp(24px,3vw,40px)/1 var(--sans);letter-spacing:-.03em;margin:0}
 #case .imgs .grp h2 em{font:italic 400 1em/1 var(--serif)}
 #case .imgs .grp span{font-family:var(--mono);font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
-#case .imgs figure.video{cursor:pointer;background:#0c0c0d}
-#case .imgs figure.video .box{position:relative;aspect-ratio:16/9;overflow:hidden}
-#case .imgs figure.video .box img{width:100%;height:100%;object-fit:cover;opacity:.85;transition:opacity .4s,transform 1.2s var(--ease)}
-#case .imgs figure.video:hover .box img{opacity:1;transform:scale(1.02)}
-#case .imgs figure.video .play{position:absolute;left:50%;top:50%;width:88px;height:88px;margin:-44px 0 0 -44px;border-radius:50%;background:rgba(244,242,238,.92);display:flex;align-items:center;justify-content:center;transition:transform .3s var(--ease),background .2s}
-#case .imgs figure.video:hover .play{transform:scale(1.06);background:#fff}
-#case .imgs figure.video .play svg{width:28px;height:28px;fill:var(--ink);margin-left:4px}
-#case .imgs figure.video iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
-#case .imgs figure.video figcaption{background:var(--bg)}
 #case .imgs figcaption{font-family:var(--mono);font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);padding:10px 12px 12px}
 #case .nav{display:grid;grid-template-columns:1fr 1fr;gap:16px;padding:clamp(40px,6vw,80px) var(--gutter) clamp(48px,8vw,112px)}
 #case .nav a{text-decoration:none;padding:24px 0;border-top:1px solid var(--line);display:block}
@@ -598,10 +589,10 @@ function renderLive(p){
     const vid = typeof id === 'object' ? id : { id };                        // {id, ar} — ar < 1 means a vertical film
     const portrait = vid.ar && vid.ar < 1;
     const iframe = '<iframe src="https://player.vimeo.com/video/' + encodeURIComponent(vid.id) + '?autoplay=1&title=0&byline=0&portrait=0&dnt=1" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen title="' + esc(p.title) + ' — event film"></iframe>';
-    const posterImg = '<img loading="lazy" decoding="async" src="' + esc(poster.f) + '" alt="">';
+    const posterImg = '<img loading="lazy" decoding="async" src="' + esc(poster.c || poster.f) + '" alt="">';   // card-size copy when the build made one
     if (portrait) {
       f.classList.add('portrait'); f.style.setProperty('--var', vid.ar);
-      f.innerHTML = '<img class="bg" aria-hidden="true" src="' + esc(poster.t) + '" alt=""><div class="stage">' + posterImg + '</div>' + PLAY + '<span class="fcap">Event film</span>';
+      f.innerHTML = '<img class="bg" aria-hidden="true" loading="lazy" src="' + esc(poster.t) + '" alt=""><div class="stage">' + posterImg + '</div>' + PLAY + '<span class="fcap">Event film</span>';
     } else {
       f.innerHTML = posterImg + PLAY + '<span class="fcap">Event film</span>';
     }
@@ -620,7 +611,8 @@ function renderLive(p){
     const col = document.createElement('div'); col.className = 'collage';
     col._items = order.map((im, k) => {
       const d = document.createElement('div');
-      d.innerHTML = dbg(k + 1, (im.src || '').split('/').pop()) + '<img loading="lazy" decoding="async" src="' + esc(im.f) + '" alt="' + esc(p.title) + ' — on site ' + (k + 1) + '">';
+      // tiles are at most ~320 px tall: the thumb is enough; the lead tile takes the card-size copy; the full file is for the zoom only
+      d.innerHTML = dbg(k + 1, (im.src || '').split('/').pop()) + '<img loading="lazy" decoding="async" src="' + esc(k === 0 ? (im.c || im.f) : im.t) + '" alt="' + esc(p.title) + ' — on site ' + (k + 1) + '">';
       d.addEventListener('click', () => openZoom(order, k));
       return { im, el: d };
     });
@@ -683,6 +675,7 @@ function openCase(p, wantLive){
   if (document.startViewTransition && !reduce && !same) document.startViewTransition(show); else show();
 }
 function closeCase(){
+  closeZoom();   // Back / hash change while the lightbox is open: it must not stay over the home page (zstep would hit cur = null)
   if (!cur) return;
   cur = null;
   const el = $('#case');
@@ -728,7 +721,7 @@ function loadZoom(){
   $('#zmCnt').textContent = cur.title + ' · ' + (zi + 1) + ' / ' + zoomList.length + (it.cap ? ' · ' + it.cap : it.real ? ' · on site' : '');
   scale = 1; tx = 0; ty = 0; zimg.onload = fit; zimg.src = it.f; if (zimg.complete && zimg.naturalWidth) fit();
 }
-function closeZoom(){ zm.classList.remove('open'); zimg.src = ''; }
+function closeZoom(){ zm.classList.remove('open'); zimg.onload = null; zimg.removeAttribute('src'); }
 function zstep(d){ zi = (zi + d + zoomList.length) % zoomList.length; loadZoom(); }
 $('#zClose').onclick = closeZoom; $('#zPrev').onclick = e => { e.stopPropagation(); zstep(-1); }; $('#zNext').onclick = e => { e.stopPropagation(); zstep(1); };
 $('#zIn').onclick = () => setZoom(scale * 1.5); $('#zOut').onclick = () => setZoom(scale / 1.5); $('#zFit').onclick = fit;
