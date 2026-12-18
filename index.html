@@ -441,10 +441,11 @@ function card(p, big){
 
 /* preview engine: the wipe eases toward its target (inertia). Mouse: the target is the cursor, on leave it slides off to the left.
    Touch (user, 18.12.2026): when a card is scrolled into the middle of the screen the edge peeks out a little; while a finger is on
-   the picture, scrolling or not, the edge comes to the finger and follows it; on release it slides off completely */
+   the picture, the edge comes to the finger and follows it; on release it slides off completely. All of it only while the page
+   is calm: during a fast scroll nothing moves, so flying through the page stays quiet */
 const touchUI = !matchMedia('(hover:hover) and (pointer:fine)').matches;   // hover alone is not enough: some Samsung phones report it
 const ST = new WeakMap();
-function stateOf(pic){ let st = ST.get(pic); if (!st) { st = { x: 0, tx: 0, k: 0, tau: 96, run: false, zone: false, timer: 0 }; ST.set(pic, st); } return st; }
+function stateOf(pic){ let st = ST.get(pic); if (!st) { st = { x: 0, tx: 0, k: 0, tau: 96, run: false, zone: false, peek: 0 }; ST.set(pic, st); } return st; }
 function picLoop(pic, now){
   const st = stateOf(pic), dt = Math.max(0, Math.min(now - st.last, 50)); st.last = now;
   st.x += (st.tx - st.x) * (1 - Math.exp(-dt / st.tau));   // by time, not by frame: same speed on 60 and 120 Hz screens
@@ -469,54 +470,70 @@ document.addEventListener('pointerout', e => {
   if (pic && !pic.contains(e.relatedTarget)) wipeTo(pic, -1);
 });
 /* finger: touch events, not pointer events - they keep coming while the page scrolls under the finger */
-let held = null, heldAt = 0, heldX = 0, heldMoved = false, noClickUntil = 0;
-function toFinger(e){
-  const r = held.getBoundingClientRect(), x = e.touches[0].clientX;
-  if (Math.abs(x - heldX) > 10) heldMoved = true;
-  wipeTo(held, Math.max(0, Math.min(x - r.left, r.width)), 120);
+let held = null, led = false, heldAt = 0, heldX = 0, fingerX = 0, heldMoved = false, noClickUntil = 0;   // led: the edge follows the finger
+function toFinger(){
+  const r = held.getBoundingClientRect();
+  wipeTo(held, Math.max(0, Math.min(fingerX - r.left, r.width)), 120);
 }
 function letGo(){
   if (!held) return;
   if (heldMoved || performance.now() - heldAt > 350) noClickUntil = performance.now() + 400;   // it was a look, not a tap
-  wipeTo(held, -1, 170); held = null;
+  if (led) { stateOf(held).zone = inMiddle(held); wipeTo(held, -1, 170); }   // no second peek until the card is approached again
+  held = null; led = false;
 }
 document.addEventListener('touchstart', e => {
   letGo();
   const pic = e.touches.length === 1 && livePic(e); if (!pic) return;
-  held = pic; heldAt = performance.now(); heldX = e.touches[0].clientX; heldMoved = false;
-  clearTimeout(stateOf(pic).timer); toFinger(e);
+  held = pic; heldAt = fastAt = performance.now(); heldX = fingerX = e.touches[0].clientX; heldMoved = false;
+  watchScroll();   // the edge starts for the finger after HOLD_FOR: by then a flick or a tap has shown itself
 }, { passive: true });
-document.addEventListener('touchmove', e => { if (held) e.touches.length === 1 ? toFinger(e) : letGo(); }, { passive: true });
+document.addEventListener('touchmove', e => {
+  if (!held) return;
+  if (e.touches.length !== 1) return letGo();
+  fingerX = e.touches[0].clientX;
+  if (Math.abs(fingerX - heldX) > 10) heldMoved = true;
+  if (led) toFinger();
+}, { passive: true });
 ['touchend', 'touchcancel'].forEach(t => document.addEventListener(t, letGo, { passive: true }));
 document.addEventListener('click', e => {
   if (performance.now() < noClickUntil && livePic(e)) { e.preventDefault(); e.stopPropagation(); }
 }, true);
+/* scroll watcher: runs while the page moves or a peek is under way, then stops */
+const CALM_SPEED = .7, CALM_FOR = 200, HOLD_FOR = 120;   // screen heights per second; ms the page has to stay slower than that: for a peek, under a finger
+let watching = false, speed = 0, seenY = 0, seenT = 0, fastAt = 0;
+const inMiddle = pic => { const r = pic.getBoundingClientRect(), c = (r.top + r.height / 2) / innerHeight; return r.height > 0 && c > .22 && c < .66; };
+function watchScroll(){
+  if (watching || !(touchUI || held)) return;
+  watching = true; speed = 0; seenY = scrollY; seenT = fastAt = performance.now();
+  requestAnimationFrame(onFrame);
+}
+function onFrame(now){
+  const dt = now - seenT;
+  if (dt > 0) { speed += (Math.abs(scrollY - seenY) / innerHeight / dt * 1000 - speed) * (1 - Math.exp(-dt / 60)); seenY = scrollY; seenT = now; }
+  if (speed > CALM_SPEED) fastAt = now;
+  const calm = now - fastAt >= CALM_FOR, hold = now - fastAt >= HOLD_FOR;
+  let busy = speed > .01 || !calm;
+  if (held && !led && hold) { led = true; stateOf(held).peek = 0; toFinger(); }
+  if (touchUI) document.querySelectorAll('.card .pic img.alt').forEach(im => { if (tend(im.parentNode, calm, now)) busy = true; });
+  if (busy || (held && !led)) requestAnimationFrame(onFrame); else watching = false;
+}
 /* peek: once per approach the edge slides out, then settles as a narrow strip until the card is touched or leaves the middle */
-function peek(pic){
-  const st = stateOf(pic), w = pic.offsetWidth;
-  st.timer = setTimeout(() => {
-    wipeTo(pic, w * .19, 190);
-    st.timer = setTimeout(() => wipeTo(pic, w * .1, 260), 800);
-  }, 120);   // a card flung past does not peek
+function tend(pic, calm, now){
+  const st = stateOf(pic), r = pic.getBoundingClientRect();
+  if (r.bottom <= 0 || r.top >= innerHeight) {   // out of sight: close at once, unseen
+    st.zone = false; st.peek = 0;
+    if (pic !== held && pic.classList.contains('fx')) { st.x = st.tx = -r.height * .2; if (!st.run) pic.classList.remove('fx'); }
+    return false;
+  }
+  if (calm && pic !== held) {
+    const zone = inMiddle(pic), w = pic.offsetWidth;
+    if (zone !== st.zone) { st.zone = zone; st.peek = zone ? now : 0; zone ? wipeTo(pic, w * .19, 190) : wipeTo(pic, -1, 170); }
+    else if (st.peek && now - st.peek > 800) { st.peek = 0; wipeTo(pic, w * .1, 260); }
+  }
+  return st.peek > 0;
 }
-let peekTick = false;
-function watchPeeks(){
-  if (!touchUI || peekTick) return;
-  peekTick = true;
-  requestAnimationFrame(() => {
-    peekTick = false;
-    document.querySelectorAll('.card .pic img.alt').forEach(im => {
-      const pic = im.parentNode, r = pic.getBoundingClientRect(), st = stateOf(pic), c = (r.top + r.height / 2) / innerHeight;
-      const zone = r.height > 0 && c > .22 && c < .66;
-      if (zone === st.zone) return;
-      st.zone = zone; clearTimeout(st.timer);
-      if (pic === held) return;
-      if (zone) peek(pic); else wipeTo(pic, -1, 170);
-    });
-  });
-}
-addEventListener('scroll', watchPeeks, { passive: true });
-addEventListener('resize', watchPeeks);
+addEventListener('scroll', watchScroll, { passive: true });
+addEventListener('resize', watchScroll);
 
 /* ---------- featured ---------- */
 (function featured(){
@@ -552,7 +569,7 @@ function buildClients(){
     box.appendChild(el);
   });
   observe();
-  watchPeeks();
+  watchScroll();
 }
 
 /* ---------- index table ---------- */
@@ -844,7 +861,7 @@ document.addEventListener('keydown', e => {
 buildFilters();
 buildClients();
 observe();
-watchPeeks();
+watchScroll();
 route();
 </script>
 </body>
