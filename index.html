@@ -18,7 +18,7 @@
 <style>
 :root{
   --red:#e8402f;
-  --bg:#F4F2EE; --bg2:#ECEAE4; --ink:#141414; --ink2:#5c5a55; --mute:#8f8d87; --line:#dcd9d2;
+  --bg:#F4F2EE; --bg2:#ECEAE4; --ink:#141414; --ink2:#5c5a55; --mute:#6f6d67; --line:#dcd9d2;
   --sans:"Inter Tight","Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
   --text:"Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
   --serif:"Instrument Serif","Iowan Old Style",Georgia,serif;
@@ -72,6 +72,7 @@ section{padding:clamp(56px,8vw,112px) var(--gutter) 0}
 .sec-head h2{font:400 clamp(28px,4vw,56px)/1 var(--sans);letter-spacing:-.03em;margin:0}
 .sec-head h2 em{font:italic 400 1em/1 var(--serif)}
 .sec-head .mono{text-align:right}
+.sec-head h2,.sec-head .mono{text-wrap:balance}
 
 /* featured */
 .feat{display:grid;grid-template-columns:repeat(2,1fr);gap:clamp(24px,3vw,44px) clamp(16px,2.4vw,32px)}
@@ -97,7 +98,7 @@ section{padding:clamp(56px,8vw,112px) var(--gutter) 0}
 .filters button{font:400 13px/1 var(--text);color:var(--ink2);border:1px solid var(--line);border-radius:999px;padding:8px 14px;transition:color .2s,border-color .2s,background .2s}
 .filters button:hover{border-color:var(--ink2)}
 .filters button.on{color:var(--bg);background:var(--ink);border-color:var(--ink)}
-.filters button i{font-style:normal;opacity:.55;margin-left:6px;font-family:var(--mono);font-size:11px}
+.filters button i{font-style:normal;opacity:.9;margin-left:6px;font-family:var(--mono);font-size:11px}
 .client{display:grid;grid-template-columns:minmax(180px,1fr) 3fr;gap:24px clamp(24px,4vw,64px);padding:clamp(28px,3vw,40px) 0;border-top:1px solid var(--line)}
 .client h3{font:400 clamp(22px,2.4vw,32px)/1.1 var(--sans);letter-spacing:-.02em;margin:0;position:sticky;top:72px}
 .client h3 small{display:block;font-family:var(--mono);font-size:12px;color:var(--mute);letter-spacing:.02em;text-transform:uppercase;margin-top:8px;font-weight:400}
@@ -145,12 +146,12 @@ footer{padding:20px var(--gutter) 32px;border-top:1px solid var(--line);display:
 /* ---------- case page ---------- */
 #case{position:fixed;inset:0;z-index:20;background:var(--bg);overflow-y:auto;overscroll-behavior:contain;display:none}
 #case.open{display:block}
-#case .top{position:sticky;top:0;z-index:2;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:14px var(--gutter);background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-bottom:1px solid var(--line);font-size:14px}
+#case .top{position:sticky;top:0;z-index:5;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:14px var(--gutter);background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-bottom:1px solid var(--line);font-size:14px}
 #case .top button,#case .top a{display:inline-flex;align-items:center;gap:8px;text-decoration:none;color:var(--ink2);transition:color .2s}
 #case .top button:hover,#case .top a:hover{color:var(--ink)}
 #case .top svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
 #case .top .cnt{font-family:var(--mono);font-size:12px;color:var(--mute)}
-#case .top .r{justify-self:end}
+#case .top .r{justify-self:end;grid-column:-2/-1;grid-row:1}
 .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--red);flex:none}
 .switch{position:relative;display:none;grid-template-columns:1fr 1fr;padding:4px;border-radius:999px;background:var(--bg2);border:1px solid var(--line);justify-self:center}
 .switch.show{display:inline-grid}
@@ -216,7 +217,8 @@ footer{padding:20px var(--gutter) 32px;border-top:1px solid var(--line);display:
 /* ---------- zoom ---------- */
 #zm{position:fixed;inset:0;z-index:30;background:#0c0c0d;display:none;flex-direction:column;color:#d6d6d2;font-size:13px}
 #zm.open{display:flex}
-#zm .bar{display:flex;justify-content:space-between;align-items:center;padding:14px 20px;min-height:56px;font-family:var(--mono);font-size:12px;color:#8d8d89}
+#zm .bar{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 20px;min-height:56px;font-family:var(--mono);font-size:12px;color:#8d8d89}
+#zm .bar>div{display:flex;flex:none;gap:6px}   /* never wraps: the close button stays in its corner */
 #zm .bar button{color:#a9a9a5;height:36px;min-width:36px;padding:0 8px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;transition:color .2s,background .2s}
 #zm .bar button:hover{color:#fff;background:rgba(255,255,255,.07)}
 #zm .bar svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
@@ -228,7 +230,27 @@ footer{padding:20px var(--gutter) 32px;border-top:1px solid var(--line);display:
 #zm .arr svg{width:26px;height:26px;stroke:currentColor;fill:none;stroke-width:1.2;stroke-linecap:round;stroke-linejoin:round}
 #zm .prev{left:12px}#zm .next{right:12px}
 
+/* ---------- tap areas ---------- */
+/* invisible: text links and small buttons answer on at least 44 px of height, the look does not change */
+.hd .name,.hd nav a,.hero .cta a,.filters button,.showall,.contact .big a,.contact .links a,#caseBack,#caseNextTop,#case .meta dd a{position:relative}
+.hd .name::after,.hd nav a::after,.hero .cta a::after,.filters button::after,.showall::after,.contact .big a::after,.contact .links a::after,#caseBack::after,#caseNextTop::after,#case .meta dd a::after,.switch button::after{content:"";position:absolute;inset:var(--tap)}
+.hd .name,.hd nav a{--tap:-15px -12px}
+.hero .cta a,.contact .links a,.showall{--tap:-9px -4px -10px}
+.contact .big a{--tap:-6px 0 -8px}
+.filters button{--tap:-7px -4px}
+.switch button{--tap:-4px 0}
+#caseBack,#caseNextTop{--tap:-12px -8px -11px}
+#case .meta dd a{--tap:-13px -4px}
+
+@media (max-width:900px),(pointer:coarse){
+  #zm .bar{padding:8px 8px 8px 20px}
+  #zm .bar>div{gap:0}
+  #zm .bar button{min-width:44px;height:44px}
+}
 @media (max-width:900px){
+  .hero .cta,.contact .links{row-gap:18px}
+  .filters{row-gap:12px}
+  .filters button i,.idx th,.about dt,footer,#case .meta dt,#case .imgs .grp span,#case .imgs figcaption,#case .nav a small{font-size:12px}
   .hero .row{grid-template-columns:1fr}
   .hero .cta{justify-content:flex-start}
   .feat{grid-template-columns:1fr}
@@ -252,7 +274,10 @@ footer{padding:20px var(--gutter) 32px;border-top:1px solid var(--line);display:
   #case .top .switch{grid-column:1/-1;grid-row:2}
   #case .top .cnt{display:none}
   #case .film .play{width:68px;height:68px;margin:-34px 0 0 -34px}
-  #zm .arr{width:40px;height:64px}
+  footer{letter-spacing:0}
+  /* lightbox on a phone: the photo takes the full width, the arrows stand below it, under the thumb */
+  #zm .bar{padding-left:16px}
+  #zm .arr{width:64px;height:56px;top:auto;bottom:12px;transform:none}
 }
 </style>
 </head>
@@ -512,7 +537,7 @@ function buildFilters(){
 function buildClients(){
   const box = $('#clients'); box.innerHTML = '';
   const shown = kind === 'all' ? PROJECTS : PROJECTS.filter(p => p.kinds.includes(kind));
-  $('#allN').textContent = shown.length + ' projects · ' + shown.reduce((s, p) => s + p.images.length, 0) + ' images';
+  $('#allN').textContent = shown.length + ' projects\u00a0· ' + shown.reduce((s, p) => s + p.images.length, 0) + ' images';
   if (!shown.length) { box.innerHTML = '<p class="empty">Nothing here yet.</p>'; return; }
   GROUPS.forEach(g => {
     const list = shown.filter(p => p.group === g);
@@ -741,7 +766,9 @@ function place(){
   zimg.style.left = (r.width/2 - w/2) + 'px'; zimg.style.top = (r.height/2 - h/2) + 'px';
   zimg.style.transformOrigin = '50% 50%'; apply();
 }
-function fit(){ const r = stage.getBoundingClientRect(); fitScale = Math.min((r.width - 100) / zimg.naturalWidth, (r.height - 32) / zimg.naturalHeight, 1); scale = 1; tx = 0; ty = 0; place(); }
+function fit(){
+  const r = stage.getBoundingClientRect(), phone = matchMedia('(max-width:640px)').matches;   // phone: arrows below the photo, not at its sides
+  fitScale = Math.min((r.width - (phone ? 0 : 100)) / zimg.naturalWidth, (r.height - (phone ? 152 : 32)) / zimg.naturalHeight, 1); scale = 1; tx = 0; ty = 0; place(); }
 function clampPan(){
   const r = stage.getBoundingClientRect(), w = zimg.naturalWidth * fitScale * scale, h = zimg.naturalHeight * fitScale * scale;
   const mx = Math.max(0, (w - r.width) / 2), my = Math.max(0, (h - r.height) / 2);
