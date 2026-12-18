@@ -137,8 +137,10 @@ section{padding:clamp(56px,8vw,112px) var(--gutter) 0}
 footer{padding:20px var(--gutter) 32px;border-top:1px solid var(--line);display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px 24px;font-family:var(--mono);font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:var(--mute)}
 
 /* reveal */
-.rv{opacity:0;transform:translateY(18px);transition:opacity .8s var(--ease),transform .8s var(--ease)}
-.rv.in{opacity:1;transform:none}
+/* keyframes, not a transition: on the user's phone (Yandex Browser, animations off in the system) transitions jump to the end, keyframes run */
+.rv{opacity:0;transform:translateY(18px)}
+.rv.in{opacity:1;transform:none;animation:rv .8s var(--ease)}
+@keyframes rv{from{opacity:0;transform:translateY(18px)}}
 
 /* ---------- case page ---------- */
 #case{position:fixed;inset:0;z-index:20;background:var(--bg);overflow-y:auto;overscroll-behavior:contain;display:none}
