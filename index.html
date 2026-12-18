@@ -80,11 +80,10 @@ section{padding:clamp(56px,8vw,112px) var(--gutter) 0}
 .feat .card:nth-child(4n+1) .pic,.feat .card:nth-child(4n+4) .pic{aspect-ratio:16/10}
 .card .pic img{width:100%;height:100%;object-fit:cover;transition:transform .9s var(--ease)}
 /* preview reveal: a slanted edge follows the cursor, the second image is laid over the cover to its left (line removed 15.12.2026) */
-.card .pic{--mx:-200px;--k:0px}
+.card .pic{--mx:-200px;--k:0px;touch-action:pan-y pinch-zoom}   /* a sideways finger drag moves the wipe, up/down still scrolls */
 .card .pic img.alt{position:absolute;inset:0;opacity:0}
 .card .pic img.alt:not(.ok){visibility:hidden}   /* until fully loaded: no half-decoded preview under the wipe */
 .card .pic.fx img.alt{opacity:1;clip-path:polygon(0 0,calc(var(--mx) + var(--k)) 0,calc(var(--mx) - var(--k)) 100%,0 100%)}
-.card.play .pic img.alt{opacity:1!important;clip-path:none!important;transition:opacity .8s var(--ease)}
 .card:hover .pic img{transform:scale(1.03)}
 .card .cap{display:flex;justify-content:space-between;gap:16px;align-items:baseline;margin-top:12px}
 .card .cap b{font:500 clamp(16px,1.3vw,19px)/1.3 var(--sans);letter-spacing:-.01em}
@@ -418,43 +417,70 @@ function card(p, big){
   return a;
 }
 
-/* preview engine: the wipe eases toward the cursor (inertia); on leave it slides off to the left */
+/* preview engine: the wipe eases toward its target (inertia). Mouse: the target is the cursor, on leave it slides off to
+   the left. Touch: the target follows the scroll (cover low on the screen, live photo by the middle) and a sideways drag */
+const touchUI = !matchMedia('(hover:hover) and (pointer:fine)').matches;   // hover alone is not enough: some Samsung phones report it
 const ST = new WeakMap();
-function stateOf(pic){ let st = ST.get(pic); if (!st) { st = { x: -200, tx: -200, k: 0, run: false, entered: false }; ST.set(pic, st); } return st; }
+function stateOf(pic){ let st = ST.get(pic); if (!st) { st = { x: 0, tx: 0, k: 0, run: false }; ST.set(pic, st); } return st; }
 function picLoop(pic){
   const st = stateOf(pic);
   st.x += (st.tx - st.x) * .16;
   pic.style.setProperty('--mx', st.x + 'px'); pic.style.setProperty('--k', st.k + 'px');
-  const still = Math.abs(st.tx - st.x) < .5;
-  if (still && !pic.matches(':hover')) { st.run = false; if (st.tx < 0) pic.classList.remove('fx'); return; }
+  if (Math.abs(st.tx - st.x) < .5) { st.run = false; if (st.tx < 0) pic.classList.remove('fx'); return; }
   requestAnimationFrame(() => picLoop(pic));
 }
-function kick(pic){ const st = stateOf(pic); if (!st.run) { st.run = true; requestAnimationFrame(() => picLoop(pic)); } }
-document.addEventListener('pointermove', e => {
-  if (e.pointerType !== 'mouse' || reduce) return;
-  const pic = e.target.closest('.card .pic'); if (!pic || !pic.querySelector('.alt')) return;
-  const r = pic.getBoundingClientRect(), x = e.clientX - r.left, st = stateOf(pic);
-  if (!st.entered) { st.entered = true; if (!st.run) st.x = -r.height * .2; pic.classList.add('fx'); }
-  st.tx = x; st.k = r.height / 2 * Math.tan(8 * Math.PI / 180);
-  kick(pic);
-});
-document.addEventListener('pointerout', e => {
-  const pic = e.target.closest('.card .pic'); if (!pic || pic.contains(e.relatedTarget)) return;
-  const st = stateOf(pic); st.entered = false; st.tx = -pic.offsetHeight * .2; kick(pic);
-});
-/* touch screens: the preview fades in by itself when the card reaches the middle of the screen */
-let cardWatch;
-function watchCards(){
-  if (cardWatch) cardWatch.disconnect();
-  if (matchMedia('(hover:hover)').matches || reduce) return;
-  cardWatch = new IntersectionObserver(es => es.forEach(en => {
-    if (!en.isIntersecting) return;
-    const c = en.target; c.classList.add('play');
-    setTimeout(() => c.classList.remove('play'), 2600);
-    cardWatch.unobserve(c);
-  }), { threshold: .7 });
-  document.querySelectorAll('.card').forEach(c => { if (c.querySelector('.alt')) cardWatch.observe(c); });
+function wipeTo(pic, x){   // x: edge position in px from the left side of the picture; negative = closed
+  const st = stateOf(pic), h = pic.offsetHeight, out = -h * .2, open = pic.classList.contains('fx');
+  if (x < 0 && !open) return;
+  if (!open) { st.x = out; pic.classList.add('fx'); }
+  st.tx = x < 0 ? out : x; st.k = h / 2 * Math.tan(8 * Math.PI / 180);
+  if (!st.run) { st.run = true; requestAnimationFrame(() => picLoop(pic)); }
 }
+function restOf(pic){   // where the edge stands when nobody drags it
+  if (!touchUI || reduce) return -1;
+  const r = pic.getBoundingClientRect(), H = innerHeight, t = (H * .72 - (r.top + r.height / 2)) / (H * .28);
+  return t <= 0 ? -1 : Math.min(t, 1) * r.width * 1.12;   // 1.12: the slanted edge leaves the frame completely
+}
+const livePic = e => { const pic = e.target.closest && e.target.closest('.card .pic'); return pic && pic.querySelector('.alt') ? pic : null; };
+let drag = null;
+document.addEventListener('pointerdown', e => {
+  const pic = e.pointerType !== 'mouse' && e.isPrimary && livePic(e);
+  drag = pic ? { pic, x: e.clientX, y: e.clientY, on: false } : null;
+});
+document.addEventListener('pointermove', e => {
+  if (e.pointerType === 'mouse') {
+    const pic = !reduce && livePic(e);
+    if (pic) wipeTo(pic, Math.max(0, e.clientX - pic.getBoundingClientRect().left));
+    return;
+  }
+  if (!drag) return;
+  const dx = Math.abs(e.clientX - drag.x), dy = Math.abs(e.clientY - drag.y);
+  if (!drag.on && dx > 6 && dx > dy) drag.on = true;
+  if (drag.on) wipeTo(drag.pic, Math.max(0, e.clientX - drag.pic.getBoundingClientRect().left));
+});
+['pointerup', 'pointercancel'].forEach(t => document.addEventListener(t, () => {
+  if (!drag) return;
+  const d = drag; drag = null;
+  if (d.on) wipeTo(d.pic, restOf(d.pic));
+}));
+document.addEventListener('pointerout', e => {
+  if (e.pointerType !== 'mouse') return;
+  const pic = livePic(e); if (pic && !pic.contains(e.relatedTarget)) wipeTo(pic, restOf(pic));
+});
+let wipeTick = false;
+function scrollWipes(){
+  if (!touchUI || reduce || wipeTick) return;
+  wipeTick = true;
+  requestAnimationFrame(() => {
+    wipeTick = false;
+    document.querySelectorAll('.card .pic img.alt').forEach(im => {
+      const pic = im.parentNode;
+      if (pic.offsetHeight && !(drag && drag.on && drag.pic === pic)) wipeTo(pic, restOf(pic));
+    });
+  });
+}
+addEventListener('scroll', scrollWipes, { passive: true });
+addEventListener('resize', scrollWipes);
 
 /* ---------- featured ---------- */
 (function featured(){
@@ -490,7 +516,7 @@ function buildClients(){
     box.appendChild(el);
   });
   observe();
-  watchCards();
+  scrollWipes();
 }
 
 /* ---------- index table ---------- */
@@ -751,7 +777,7 @@ document.addEventListener('keydown', e => {
 buildFilters();
 buildClients();
 observe();
-watchCards();
+scrollWipes();
 route();
 </script>
 </body>
