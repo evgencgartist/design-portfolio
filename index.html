@@ -232,7 +232,7 @@ footer{padding:20px var(--gutter) 32px;border-top:1px solid var(--line);display:
 #zm .prev{left:12px}#zm .next{right:12px}
 
 /* ---------- phone navigation ---------- */
-.pn{display:none}   /* the header links as a pill under the thumb, up to 640 px (user, 18.12.2026); looks like the Design / Live switch */
+.pn{display:none}   /* up to 640 px the header links live under the thumb: a small capsule with the current section that opens into the full pill (user, 18.12.2026) */
 
 /* ---------- tap areas ---------- */
 /* invisible: text links and small buttons answer on at least 44 px of height, the look does not change */
@@ -271,13 +271,18 @@ footer{padding:20px var(--gutter) 32px;border-top:1px solid var(--line);display:
   #case .imgs figure.sheet{width:100%}
   .hd{grid-template-columns:1fr auto}
   .hd nav{display:none}
-  .pn{position:fixed;left:0;right:0;bottom:calc(14px + env(safe-area-inset-bottom,0px));width:max-content;margin:0 auto;z-index:10;display:flex;padding:4px;border-radius:999px;background:var(--bg2);border:1px solid var(--line);box-shadow:0 6px 24px rgba(20,20,20,.12);visibility:hidden}
+  .pn{position:fixed;left:0;right:0;bottom:calc(14px + env(safe-area-inset-bottom,0px));width:max-content;margin:0 auto;z-index:10;display:flex;padding:5px;visibility:hidden;pointer-events:none}
   .pn.on{visibility:visible}
-  section[id]{scroll-margin-top:20px}   /* a tapped section: air between its heading and the header */
-  .pn a{position:relative;z-index:1;height:40px;padding:0 15px;font:500 14px/40px var(--sans);color:var(--ink2);text-decoration:none;-webkit-tap-highlight-color:transparent}
+  .pn .bar{position:absolute;inset:0;border-radius:999px;background:var(--bg2);border:1px solid var(--line);box-shadow:0 4px 18px rgba(20,20,20,.12)}
+  .pn .knob{position:absolute;top:5px;bottom:5px;border-radius:999px;background:#fff;box-shadow:0 1px 3px rgba(20,20,20,.12),0 0 0 1px rgba(20,20,20,.04)}
+  .pn a{position:relative;height:40px;padding:0 15px;font:500 14px/40px var(--sans);color:var(--ink2);text-decoration:none;-webkit-tap-highlight-color:transparent}
   .pn a::after{content:"";position:absolute;inset:-6px 0}
   .pn a[aria-current]{color:var(--ink)}
-  .pn .knob{position:absolute;top:4px;bottom:4px;border-radius:999px;background:#fff;box-shadow:0 1px 3px rgba(20,20,20,.12),0 0 0 1px rgba(20,20,20,.04)}
+  .pn svg{position:absolute;top:18px;width:14px;height:14px;stroke:var(--ink2);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  .pn button{position:absolute;top:0;bottom:0;pointer-events:auto;-webkit-tap-highlight-color:transparent}
+  .pn.full .bar,.pn.full a{pointer-events:auto}
+  .pn.full button{display:none}
+  section[id]{scroll-margin-top:20px}   /* a tapped section: air between its heading and the header */
   .client .grid{grid-template-columns:1fr}
   .idx td.k,.idx th.k,.idx td.c,.idx th.c{display:none}
   #case .nav{grid-template-columns:1fr}
@@ -363,7 +368,7 @@ footer{padding:20px var(--gutter) 32px;border-top:1px solid var(--line);display:
 
 <footer><span>© 2025–2026 Evgeny Shcherbin</span><span>Client names and marks belong to their owners</span></footer>
 
-<nav class="pn" id="pn" aria-label="Sections"><span class="knob"></span><a href="#work">Work</a><a href="#index">Index</a><a href="#about">About</a><a href="#contact">Contact</a></nav>
+<nav class="pn" id="pn" aria-label="Sections"><span class="bar"></span><span class="knob"></span><a href="#work">Work</a><a href="#index">Index</a><a href="#about">About</a><a href="#contact">Contact</a><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg><button type="button" aria-label="Open the section menu" aria-expanded="false"></button></nav>
 
 <div id="case" role="dialog" aria-modal="true" aria-label="Project">
   <div class="top">
@@ -870,63 +875,90 @@ document.addEventListener('keydown', e => {
 });
 
 /* ---------- phone navigation ---------- */
-/* the pill is called by scrolling (user, 18.12.2026): a small move of the page brings it up, PN_REST ms after the last move it leaves,
-   so nothing stands over the pictures while they are looked at. Never on the first screen: it would cover the top picture, and Telegram
-   and Email are there anyway. The knob shows the section on the screen. element.animate, not transitions: see setMode */
-const PN_MOVE = 24, PN_REST = 2200;   // px, ms
-const pn = $('#pn'), pnLinks = [...pn.querySelectorAll('a')], pnKnob = pn.querySelector('.knob');
-let pnCur = null, pnFly = 0, pnTick = false, pnFrom = null, pnRest = 0, pnOut = null;   // pnFrom: where the visitor began to scroll
-function pnPlace(){ if (pnCur) { pnKnob.style.left = pnCur.offsetLeft + 'px'; pnKnob.style.width = pnCur.offsetWidth + 'px'; } }
+/* three states. off: the first screen - it would cover the top picture, and Telegram and Email are there anyway. mini: a small capsule with
+   the name of the current section; it stays while the page goes down, so the menu can be found and the pictures stay free. full: all
+   sections, when the page is pulled back up, or on a tap; folds again on the way down or at rest. The idea is the iOS 26 tab bar:
+   minimise, do not hide (user, 18.12.2026). element.animate, not transitions: see setMode */
+const PN_UP = 100, PN_REST = 1800, PN_TAP = 4000;   // px back up to open; ms open at rest; ms open after a tap
+const pn = $('#pn'), pnLinks = [...pn.querySelectorAll('a')], [pnBar, pnKnob] = pn.querySelectorAll('span'), pnChev = pn.querySelector('svg'), pnOpen = pn.querySelector('button');
+let pnState = 'off', pnCur = null, pnFly = 0, pnTick = false, pnRest = 0, pnHand = false, pnStop = null, pnShut = 0, pnWide = innerWidth;
+// pnFly: on the way to a tapped section; pnStop: where that ended; pnHand: the visitor scrolls, not the page itself; pnShut: folding, links still take a tap
+const pnWay = { y: 0, dir: 0, from: 0 };   // last position, direction, where this direction began
+function pnSet(el, to, ms, delay = 0){   // go to a style from wherever the element stands now, also in the middle of a move
+  const was = getComputedStyle(el), from = Object.fromEntries(Object.keys(to).map(k => [k, was[k]]));
+  el.getAnimations().forEach(x => x.cancel());
+  Object.assign(el.style, to);
+  return ms ? el.animate([from, to], { duration: ms, delay, easing: EASE, fill: 'backwards' }) : null;
+}
+function pnPose(ms){
+  if (!pnCur) return;
+  const full = pnState === 'full', W = pn.offsetWidth, mid = a => a.offsetLeft + a.offsetWidth / 2, text = pnCur.offsetWidth - 30;
+  const mini = text + 48, side = (W - mini) / 2 + 'px', to = 'translateX(' + (full ? 0 : W / 2 - 8 - mid(pnCur)) + 'px)';   // mini: 16 + name + 5 + arrow 14 + 13
+  pnSet(pnBar, full ? { left: '0px', right: '0px', top: '0px', bottom: '0px' } : { left: side, right: side, top: '8px', bottom: '8px' }, ms);
+  pnSet(pnKnob, { left: pnCur.offsetLeft + 'px', width: pnCur.offsetWidth + 'px', opacity: full ? '1' : '0', transform: to }, ms);
+  pnLinks.forEach(a => pnSet(a, a === pnCur || full ? { opacity: '1', transform: a === pnCur ? to : 'translateX(0px)' } : { opacity: '0', transform: 'translateX(' + (W / 2 - mid(a)) * .4 + 'px)' }, ...(a === pnCur ? [ms] : full ? [ms && 320, 90] : [ms && 150])));   // the others come when there is room for them
+  pnSet(pnChev, { left: W / 2 + text / 2 - 3 + 'px', opacity: full ? '0' : '1', transform: full ? 'translateY(-6px)' : 'translateY(0px)' }, ms && (full ? 120 : 240), full ? 0 : 100);
+  pnOpen.style.left = pnOpen.style.right = side;
+}
+function pnGo(next){
+  if (next === pnState) return;
+  const was = pnState; pnState = next;
+  clearTimeout(pnShut);
+  if (next === 'full') pn.classList.add('full'); else pnShut = setTimeout(() => pn.classList.remove('full'), 340);
+  pnOpen.setAttribute('aria-expanded', next === 'full');
+  pnWay.dir = 0; pnWay.from = pnWay.y;
+  if (next === 'off') { pnSet(pn, { opacity: '0', transform: 'translateY(14px)' }, 240).onfinish = () => pn.classList.remove('on'); return; }
+  if (was === 'off') {
+    if (!pn.classList.contains('on')) { pnSet(pn, { opacity: '0', transform: 'translateY(14px)' }); pn.classList.add('on'); }
+    pnPose(0); pnSet(pn, { opacity: '1', transform: 'translateY(0px)' }, 400);
+  } else pnPose(next === 'full' ? 420 : 340);
+}
 function pnMark(a){
   if (a === pnCur) return;
-  const { left, width } = getComputedStyle(pnKnob), slide = pnCur && pn.classList.contains('on');
   pnCur = a;
   pnLinks.forEach(x => x === a ? x.setAttribute('aria-current', 'true') : x.removeAttribute('aria-current'));
-  pnKnob.getAnimations().forEach(x => x.cancel());
-  pnPlace();
-  if (slide) pnKnob.animate([{ left, width }, { left: pnKnob.style.left, width: pnKnob.style.width }], { duration: 420, easing: EASE });
+  pnPose(pn.classList.contains('on') ? 420 : 0);
 }
-function pnShow(show){
-  const there = pn.classList.contains('on');
-  if (show === (there && !pnOut)) return;
-  const { opacity, transform } = getComputedStyle(pn), away = { opacity: 0, transform: 'translateY(14px)' };
-  pn.getAnimations().forEach(x => x.cancel()); pnOut = null;
-  if (show) {
-    pn.classList.add('on');
-    pn.animate([there ? { opacity, transform } : away, { opacity: 1, transform: 'none' }], { duration: 380, easing: EASE });
-  } else {
-    pnFrom = null;
-    const out = pnOut = pn.animate([{ opacity, transform }, away], { duration: 260, easing: 'ease-in', fill: 'forwards' });
-    out.onfinish = () => { pn.classList.remove('on'); out.cancel(); pnOut = null; };
-  }
-}
-function pnStay(){ clearTimeout(pnRest); pnRest = setTimeout(() => pnShow(false), PN_REST); }
+function pnStay(ms){ clearTimeout(pnRest); pnRest = setTimeout(() => { if (pnState === 'full') pnGo('mini'); pnHand = false; }, ms || PN_REST); }
 function pnUpdate(){
   pnTick = false;
-  if (cur || !matchMedia('(max-width:640px)').matches) return;
-  const gap = innerHeight - $('#top .img').getBoundingClientRect().bottom;
-  if (gap < 56) { if (pn.classList.contains('on')) pnShow(false); }
-  else if (gap > 84 && pnFrom !== null && Math.abs(scrollY - pnFrom) > PN_MOVE) pnShow(true);
-  if (pnFly) return;   // on the way to a tapped section: the knob is already there
-  const end = scrollY + innerHeight >= document.documentElement.scrollHeight - 4;
-  pnMark(end ? pnLinks[pnLinks.length - 1] : pnLinks.filter(a => $(a.hash).getBoundingClientRect().top <= innerHeight * .45).pop() || pnLinks[0]);
+  const H = innerHeight, w = pnWay, y = Math.max(0, Math.min(scrollY, document.documentElement.scrollHeight - H)), d = Math.sign(y - w.y);
+  if (cur || !matchMedia('(max-width:640px)').matches) { w.y = w.from = y; return; }
+  if (d && d !== w.dir) { w.dir = d; w.from = w.y; }
+  if (pnFly || !pnHand) w.from = y;   // the page moves by itself: not a pull up, not a way down
+  w.y = y;
+  if (pnStop !== null && Math.abs(y - pnStop) > 24) pnStop = null;
+  if (!pnFly && pnStop === null) {
+    const end = scrollY + H >= document.documentElement.scrollHeight - 4;
+    pnMark(end ? pnLinks[pnLinks.length - 1] : pnLinks.filter(a => $(a.hash).getBoundingClientRect().top <= H * .45).pop() || pnLinks[0]);
+  }   // else the tapped section stays marked, also when the page is too short to bring it up
+  const gap = H - $('#top .img').getBoundingClientRect().bottom, way = y - w.from;
+  if (gap < 56 || y < 30) pnGo('off');
+  else if (pnState === 'off') { if (gap > 84 && y > 60) pnGo('mini'); }
+  else if (pnFly) return;
+  else if (pnState === 'mini' && pnHand && way <= -PN_UP) pnGo('full');
+  else if (pnState === 'full' && way > 12) pnGo('mini');
 }
+function pnLand(){ pnUpdate(); pnFly = 0; pnStop = pnWay.y; }
 function pnAsk(){
   pnStay();
-  if (pnFly) { clearTimeout(pnFly); pnFly = setTimeout(() => { pnFly = 0; pnUpdate(); }, 200); }   // arrived: no scroll for 200 ms
+  if (pnFly) { clearTimeout(pnFly); pnFly = setTimeout(pnLand, 200); }   // arrived: no scroll for 200 ms
   if (!pnTick) { pnTick = true; requestAnimationFrame(pnUpdate); }
 }
 addEventListener('scroll', pnAsk, { passive: true });
-// only the visitor's own scrolling counts, not the page going back to its place after a project
-addEventListener('touchstart', () => { if (pnOut || !pn.classList.contains('on')) pnFrom = scrollY; }, { passive: true });
-['wheel', 'keydown'].forEach(t => addEventListener(t, () => { if (pnFrom === null) pnFrom = scrollY; }, { passive: true }));
-addEventListener('resize', () => { pnPlace(); pnAsk(); });
-if (document.fonts) document.fonts.ready.then(pnPlace);
+['touchstart', 'touchmove', 'wheel', 'keydown'].forEach(t => addEventListener(t, () => { pnHand = true; }, { passive: true }));
+addEventListener('click', () => { pnHand = false; }, true);   // it was a tap, not a scroll
+['touchmove', 'wheel'].forEach(t => addEventListener(t, () => { clearTimeout(pnFly); pnFly = 0; }, { passive: true }));   // the visitor takes over on the way
+pn.addEventListener('touchstart', () => pnStay(PN_TAP), { passive: true });
+// the browser bar slides in and out: the height changes, the pill does not
+addEventListener('resize', () => { if (innerWidth !== pnWide) { pnWide = innerWidth; pnPose(0); } pnAsk(); });
+if (document.fonts) document.fonts.ready.then(() => pnPose(0));
+pnOpen.addEventListener('click', () => { pnGo('full'); pnStay(PN_TAP); });
 pn.addEventListener('click', e => {
   const a = e.target.closest('a'); if (!a) return;
   e.preventDefault(); pnStay();
   const to = $(a.hash), far = Math.abs(to.getBoundingClientRect().top) > innerHeight * 3;
-  pnMark(a); clearTimeout(pnFly); pnFly = setTimeout(() => { pnFly = 0; pnUpdate(); }, 400);
+  pnMark(a); clearTimeout(pnFly); pnFly = setTimeout(pnLand, 400);
   if (location.hash !== a.hash) history.pushState(null, '', a.hash);
   // far: straight there, so the phone does not load every picture on the way
   to.scrollIntoView({ behavior: far ? 'instant' : 'smooth' });
