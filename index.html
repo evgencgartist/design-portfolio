@@ -282,6 +282,9 @@ footer{padding:20px var(--gutter) 32px;border-top:1px solid var(--line);display:
   .pn button{position:absolute;top:0;bottom:0;pointer-events:auto;-webkit-tap-highlight-color:transparent}
   .pn.full{pointer-events:auto}
   .pn.full button{display:none}
+  .cut{display:none!important}   /* cards folded away during a ride, see pnFoldList */
+  tr.cut{display:table-row!important;visibility:collapse}   /* keeps the widths of the columns */
+  .rv.now{animation:none}
   section[id]{scroll-margin-top:20px}   /* a tapped section: air between its heading and the header */
   .client .grid{grid-template-columns:1fr}
   .idx td.k,.idx th.k,.idx td.c,.idx th.c{display:none}
@@ -880,7 +883,7 @@ document.addEventListener('keydown', e => {
    sections, when the page is pulled back up, or on a tap; folds again on the way down or at rest. The idea is the iOS 26 tab bar:
    minimise, do not hide (user, 18.12.2026). element.animate, not transitions: see setMode */
 const PN_UP = 100, PN_REST = 1800, PN_TAP = 4000;   // px back up to open; ms open at rest; ms open after a tap
-const PN_RIDE = 820, PN_WAY = 1.6, PN_OFF = .28;   // a ride to a section: ms of a far one; screens shown of a far one, over twice that; part of the time to gather speed
+const PN_RIDE = 820, PN_WAY = 1.6, PN_OFF = .28;   // a ride to a section: ms for PN_WAY screens, over twice that the middle is folded away; part of the time to gather speed
 const pn = $('#pn'), pnLinks = [...pn.querySelectorAll('a')], [pnBar, pnKnob] = pn.querySelectorAll('span'), pnChev = pn.querySelector('svg'), pnOpen = pn.querySelector('button');
 let pnState = 'off', pnCur = null, pnTick = false, pnRest = 0, pnShut = 0, pnFold = 0, pnRide = 0, pnWide = innerWidth;
 let pnHand = false, pnHeld = false;   // the visitor scrolls, not the page itself; a tapped section stays marked until the visitor scrolls
@@ -918,10 +921,13 @@ function pnGo(next){
   if (next === pnState) return;
   const was = pnState; pnState = next;
   clearTimeout(pnShut);
-  if (next === 'full') pn.classList.add('full'); else { pnFold = performance.now(); pnShut = setTimeout(() => pn.classList.remove('full'), 500); }   // while it folds its whole place takes taps, not the project under it
+  if (next === 'full') { pn.classList.add('full'); pnReady(); } else { pnFold = performance.now(); pnShut = setTimeout(() => pn.classList.remove('full'), 500); }   // while it folds its whole place takes taps, not the project under it
   pnOpen.setAttribute('aria-expanded', next === 'full');
   pnWay.dir = 0; pnWay.from = pnWay.y;
   if (next === 'off') pnLeave(); else if (was === 'off') pnAppear(); else pnPose(next === 'full' ? 420 : 340);
+}
+function pnReady(){   // the menu is open: a ride may follow, load the covers it will pass
+  document.querySelectorAll('#feat .card:nth-child(-n+3) img,.client:last-child .card:last-child img').forEach(im => { im.loading = 'eager'; });
 }
 function pnMark(a){
   if (a === pnCur) return;
@@ -952,26 +958,53 @@ function pnUpdate(){
 function pnAsk(){ pnStay(); if (!pnTick) { pnTick = true; requestAnimationFrame(pnUpdate); } }
 
 /* a ride to a tapped section: one move for any distance, speeding up t² and braking (1 - t)³ with the same speed where they meet. Some 30 screens
-   lie between Index and Work: then the middle is skipped at full speed. It still feels like one scroll, and the phone does not load every
-   picture on the way: 1 instead of 30 (user, 18.12.2026) */
+   lie between Index and Work. A jump over them is seen however fast the page goes, so there is none: for the time of the ride the cards in the
+   middle, all out of sight, are folded away and the page really scrolls from one end to the other past whole cards. On arrival they come back,
+   also out of sight. The phone does not load their pictures on the way (user, 18 and 19.12.2026) */
 const PN_BRAKE = 1 / ((1 - PN_OFF) ** 2 * (1 + PN_OFF / 2)), PN_CUT = 1 - PN_BRAKE * (1 - PN_OFF) ** 3;
 const pnEase = t => t < PN_OFF ? PN_CUT * (t / PN_OFF) ** 2 : 1 - PN_BRAKE * (1 - t) ** 3;
-function pnHalt(){ cancelAnimationFrame(pnRide); }
+const pnTall = () => document.documentElement.getBoundingClientRect().height;
+let pnStop = false, pnGap = null;   // the folded part: its elements, where it begins, its height
+function pnMove(y){   // the page gets longer or shorter out of sight: same picture, other scrollY. Not a move for those who watch the scroll
+  scrollTo({ top: y, behavior: 'instant' }); seenY = pnWay.y = pnWay.from = scrollY;
+}
+function pnFoldList(y0, goal){   // between the two screens, a quarter of a screen away from each
+  const a = Math.min(y0, goal) + innerHeight * 1.25, b = Math.max(y0, goal) - innerHeight * .25, tall = pnTall(), list = []; let from = Infinity;
+  document.querySelectorAll('#feat .card,#all>.sec-head,#filters,.client,.client .card,#idx tr.r').forEach(el => {
+    const r = el.getBoundingClientRect(), top = r.top + y0;
+    if (r.height && top >= a && r.bottom + y0 <= b) { list.push(el); from = Math.min(from, top); }
+    else if (el.matches('.rv') && (r.top >= innerHeight || r.bottom <= 0)) el.classList.add('in', 'now');   // will be passed on the way: no fade
+  });
+  list.forEach(el => el.classList.add('cut'));
+  pnGap = { list, from, size: tall - pnTall() };
+  if (goal < y0) pnMove(y0 - pnGap.size);
+}
+function pnUnfold(){
+  if (!pnGap) return;
+  const y = scrollY, g = pnGap; pnGap = null;
+  g.list.forEach(el => el.classList.remove('cut'));
+  pnMove(y + innerHeight / 2 > g.from ? y + g.size : y);   // stopped halfway: the part in the middle of the screen stays
+}
+function pnHalt(){ cancelAnimationFrame(pnRide); pnRide = 0; pnUnfold(); }
 function pnGlide(to){
-  pnHalt();
-  const y0 = scrollY, goal = Math.max(0, Math.min(y0 + to.getBoundingClientRect().top - parseFloat(getComputedStyle(to).scrollMarginTop), pnEnd()));
-  const dist = goal - y0, far = innerHeight * PN_WAY, way = Math.abs(dist) > far * 2 ? Math.sign(dist) * far : dist, ms = Math.max(380, PN_RIDE * Math.sqrt(Math.abs(way) / far)), t0 = performance.now();
+  const y = scrollY, goal = Math.max(0, Math.min(y + to.getBoundingClientRect().top - parseFloat(getComputedStyle(to).scrollMarginTop), pnEnd())), far = innerHeight * PN_WAY;
+  if (Math.abs(goal - y) > far * 2) pnFoldList(y, goal);
+  const y0 = scrollY, way = goal - (pnGap && goal > y ? pnGap.size : 0) - y0, ms = Math.max(380, PN_RIDE * Math.sqrt(Math.abs(way) / far)), t0 = performance.now();
   const step = now => {
-    const t = Math.min(1, Math.max(0, now - t0) / ms), s = pnEase(t);
-    scrollTo({ top: t < PN_OFF ? y0 + way * s : goal - way * (1 - s), behavior: 'instant' });
-    if (t < 1) pnRide = requestAnimationFrame(step);
+    const t = Math.min(1, Math.max(0, now - t0) / ms);
+    scrollTo({ top: y0 + way * pnEase(t), behavior: 'instant' });
+    if (t < 1) pnRide = requestAnimationFrame(step); else pnHalt();
   };
   pnRide = requestAnimationFrame(step);
 }
 
 addEventListener('scroll', pnAsk, { passive: true });
+addEventListener('touchstart', e => { pnStop = !!pnRide && !pn.contains(e.target); }, { passive: true });   // a finger that stops the ride does not open the project under it
 ['touchstart', 'touchmove', 'wheel', 'keydown'].forEach(t => addEventListener(t, () => { pnHand = true; pnHalt(); }, { passive: true }));
-addEventListener('click', () => { pnHand = pnHeld = false; }, true);   // it was a tap, not a scroll
+addEventListener('click', e => {   // it was a tap, not a scroll
+  pnHand = pnHeld = false; pnHalt();
+  if (pnStop) { e.preventDefault(); e.stopPropagation(); }
+}, true);
 addEventListener('popstate', () => { pnHand = pnHeld = false; pnHalt(); });
 // the browser bar slides in and out: the height changes, the pill does not
 addEventListener('resize', () => { if (innerWidth !== pnWide) { pnWide = innerWidth; pnPose(0); } pnAsk(); });
