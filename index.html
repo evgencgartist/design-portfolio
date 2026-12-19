@@ -216,16 +216,22 @@ footer{padding:20px var(--gutter) 32px;border-top:1px solid var(--line);display:
 
 /* ---------- zoom ---------- */
 #zm button{-webkit-tap-highlight-color:transparent}
-#zm{position:fixed;inset:0;z-index:30;background:#0c0c0d;display:none;flex-direction:column;color:#d6d6d2;font-size:13px}
-#zm.open{display:flex}
-#zm .bar{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 20px;min-height:56px;font-family:var(--mono);font-size:12px;color:#8d8d89}
-#zm .bar>div{display:flex;flex:none;gap:6px}   /* never wraps: the close button stays in its corner */
+#zm{position:fixed;inset:0;z-index:30;overflow:hidden;display:none;color:#d6d6d2;font-size:13px}
+#zm::before{content:"";position:absolute;inset:0;z-index:-1;background:#0c0c0d}   /* apart from the photo: it fades while the photo flies */
+#zm.open,#zm.out{display:block}
+#zm.out{pointer-events:none}   /* closed already, the photo is only flying home */
+#zm .bar{position:relative;z-index:1;background:#0c0c0d;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 20px;min-height:56px;font-family:var(--mono);font-size:12px;color:#8d8d89}
+#zm .bar>div{display:flex;flex:none;align-self:flex-start;gap:6px}   /* never wraps: the close button stays in its corner */
 #zm .bar button{color:#a9a9a5;height:36px;min-width:36px;padding:0 8px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;transition:color .2s,background .2s}
 @media (hover:hover){#zm .bar button:hover{color:#fff;background:rgba(255,255,255,.07)}}
 #zm .bar svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
-#zm .stage{flex:1;position:relative;overflow:hidden;cursor:grab;touch-action:none}
+#zm .stage{position:absolute;inset:64px 0 0;overflow:hidden;cursor:grab;touch-action:none}
+#zm.fly .stage{overflow:visible}
 #zm .stage.drag{cursor:grabbing}
-#zm .stage img{position:absolute;max-width:none;user-select:none;-webkit-user-drag:none}
+#zm .stage.one .arr{display:none}
+#zm .ph{position:absolute;background:#161618;will-change:transform}
+#zm .ph img{width:100%;height:100%;opacity:0}
+#zm .ph img.ok{opacity:1;transition:opacity .25s}
 #zm .arr{position:absolute;top:50%;transform:translateY(-50%);width:56px;height:88px;border-radius:6px;color:#9a9a96}
 @media (hover:hover){#zm .arr:hover{color:#fff;background:rgba(255,255,255,.05)}}
 #zm .arr svg{width:26px;height:26px;stroke:currentColor;fill:none;stroke-width:1.2;stroke-linecap:round;stroke-linejoin:round}
@@ -249,6 +255,7 @@ footer{padding:20px var(--gutter) 32px;border-top:1px solid var(--line);display:
 @media (max-width:900px),(pointer:coarse){
   #zm .bar{padding:8px 8px 8px 20px}
   #zm .bar>div{gap:0}
+  #zm .stage{inset:60px 0 0}   /* a fixed place: a caption of three lines must not push the photo down */
   #zm .bar button{min-width:44px;height:44px}
 }
 @media (max-width:900px){
@@ -395,7 +402,9 @@ footer{padding:20px var(--gutter) 32px;border-top:1px solid var(--line);display:
     </div>
   </div>
   <div class="stage" id="stage">
-    <img id="zmImg" alt="" draggable="false">
+    <div class="ph"><img alt="" draggable="false" decoding="async"></div>
+    <div class="ph"><img alt="" draggable="false" decoding="async"></div>
+    <div class="ph"><img alt="" draggable="false" decoding="async"></div>
     <button class="arr prev" id="zPrev" aria-label="Previous"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
     <button class="arr next" id="zNext" aria-label="Next"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
   </div>
@@ -754,6 +763,7 @@ function setMode(next, push){
 function openCase(p, wantLive){
   if (!cur) scrollBefore = scrollY;
   const same = cur === p;
+  if (!same) closeZoom(true);   // Back to another project: the lightbox belongs to this one
   cur = p;
   const i = PROJECTS.indexOf(p);
   const prev = PROJECTS[(i - 1 + PROJECTS.length) % PROJECTS.length], next = PROJECTS[(i + 1) % PROJECTS.length];
@@ -779,7 +789,7 @@ function openCase(p, wantLive){
   if (document.startViewTransition && !same) document.startViewTransition(show); else show();
 }
 function closeCase(){
-  closeZoom();   // Back / hash change while the lightbox is open: it must not stay over the home page (zstep would hit cur = null)
+  closeZoom(true);   // Back / hash change while the lightbox is open: it must not stay over the home page (zstep would hit cur = null)
   if (!cur) return;
   cur = null;
   const el = $('#case');
@@ -799,74 +809,168 @@ function route(){
 addEventListener('hashchange', route);
 
 /* ---------- zoom ---------- */
-const zm = $('#zm'), stage = $('#stage'), zimg = $('#zmImg');
-let zi = 0, scale = 1, tx = 0, ty = 0, fitScale = 1, dragging = false, lx = 0, ly = 0, sx = 0, sy = 0;
-function apply(){ zimg.style.transform = 'translate(' + tx + 'px,' + ty + 'px) scale(' + scale + ')'; }
-function place(){
-  const r = stage.getBoundingClientRect(), w = zimg.naturalWidth * fitScale, h = zimg.naturalHeight * fitScale;
-  zimg.style.width = w + 'px'; zimg.style.height = h + 'px';
-  zimg.style.left = (r.width/2 - w/2) + 'px'; zimg.style.top = (r.height/2 - h/2) + 'px';
-  zimg.style.transformOrigin = '50% 50%'; apply();
+/* three photos lie in a row: the one on the screen and its neighbours. A swipe moves the row with the finger; a flip slides it on, and the
+   photo that has left becomes the next neighbour. scale, tx, ty say where the photo is going, where() - where it is right now. Every move is
+   one transform animation run by the compositor, not a script on each frame, and the neighbours load when the movement is over: smooth and
+   light at the same time (user, 20.12.2026) */
+const Z_GAP = 24, Z_FLIP = 340, Z_ZOOM = 300, Z_OPEN = 340, Z_SHUT = 260, Z_MAX = 8, Z_SOFT = .35;   // px between photos; ms; largest zoom; how far it gives beyond an edge
+const zm = $('#zm'), stage = $('#stage');
+let pics = [...stage.querySelectorAll('.ph')], zimg = pics[1];   // previous, on the screen, next
+let zi = 0, scale = 1, tx = 0, ty = 0, room = null, zRest = 0, zHome = null, dragging = false, lx = 0, ly = 0, sx = 0, sy = 0;
+const at = (x, y, s) => 'translate(' + x + 'px,' + y + 'px) scale(' + s + ')';
+const where = p => new DOMMatrix(getComputedStyle(p).transform), moving = () => pics.some(p => p.getAnimations().length);
+const zitem = k => zoomList[(k + zoomList.length) % zoomList.length], zrow = () => room.width + Z_GAP;
+const zfile = p => p.firstElementChild, zready = p => !!p._it && zfile(p).getAttribute('src') === p._it.f && zfile(p).complete && zfile(p).naturalWidth > 0;
+const zlit = p => zfile(p).classList.toggle('ok', zready(p));
+function seat(p, it){   // a frame gets its photo, whole and centred; the file comes later, with load()
+  p._it = it; p.hidden = !it; zlit(p);
+  if (!it) return;
+  const phone = matchMedia('(max-width:640px)').matches;   // phone: arrows below the photo, not at its sides
+  const k = Math.min((room.width - (phone ? 0 : 100)) / it.w, (room.height - (phone ? 152 : 32)) / it.h, 1);
+  p._w = it.w * k; p._h = it.h * k;
+  Object.assign(p.style, { width: p._w + 'px', height: p._h + 'px', left: (room.width - p._w) / 2 + 'px', top: (room.height - p._h) / 2 + 'px' });
 }
-function fit(){
-  const r = stage.getBoundingClientRect(), phone = matchMedia('(max-width:640px)').matches;   // phone: arrows below the photo, not at its sides
-  fitScale = Math.min((r.width - (phone ? 0 : 100)) / zimg.naturalWidth, (r.height - (phone ? 152 : 32)) / zimg.naturalHeight, 1); scale = 1; tx = 0; ty = 0; place(); }
-function clampPan(){
-  const r = stage.getBoundingClientRect(), w = zimg.naturalWidth * fitScale * scale, h = zimg.naturalHeight * fitScale * scale;
-  const mx = Math.max(0, (w - r.width) / 2), my = Math.max(0, (h - r.height) / 2);
-  tx = w <= r.width ? 0 : Math.max(-mx, Math.min(mx, tx)); ty = h <= r.height ? 0 : Math.max(-my, Math.min(my, ty));
+function load(p){
+  if (!p._it) return;
+  const img = zfile(p);
+  if (img.getAttribute('src') !== p._it.f) { img.onload = () => { zlit(p); if (p === zimg) later(200); }; img.src = p._it.f; }
+  zlit(p);
 }
-function setZoom(next, cx, cy){
-  const r = stage.getBoundingClientRect(), qx = cx == null ? 0 : cx - r.width/2, qy = cy == null ? 0 : cy - r.height/2, prev = scale;
-  scale = Math.max(1, Math.min(next, 8)); const k = scale / prev;
-  tx = qx * (1 - k) + k * tx; ty = qy * (1 - k) + k * ty; clampPan(); apply();
+function later(ms){   // the movement is over
+  clearTimeout(zRest);
+  zRest = setTimeout(() => {
+    zm.classList.remove('fly'); veil(null);
+    zimg.style.willChange = scale > 1 ? 'auto' : '';   // a layer of its own keeps the sharpness of the first size: let the enlarged photo be drawn again
+    if (zready(zimg)) pics.forEach(load);
+  }, ms);
 }
-function openZoom(list, k){ zoomList = list; zi = k; zm.classList.add('open'); loadZoom(); }
-function loadZoom(){
-  const it = zoomList[zi];
-  $('#zmCnt').textContent = cur.title + ' · ' + (zi + 1) + ' / ' + zoomList.length + (it.cap ? ' · ' + it.cap : it.real ? ' · on site' : '');
-  scale = 1; tx = 0; ty = 0; zimg.onload = fit; zimg.src = it.f; if (zimg.complete && zimg.naturalWidth) fit();
+function apply(){
+  pics.forEach((p, k) => { p.style.willChange = ''; p.style.transform = k === 1 ? at(tx, ty, scale) : at((k - 1) * zrow() + (scale === 1 ? tx : 0), 0, 1); });
+  later(150);
 }
-function closeZoom(){ pts.clear(); pinch = null; endDrag(); zm.classList.remove('open'); zimg.onload = null; zimg.removeAttribute('src'); }
-function zstep(d){ zi = (zi + d + zoomList.length) % zoomList.length; loadZoom(); }
-$('#zClose').onclick = closeZoom; $('#zPrev').onclick = e => { e.stopPropagation(); zstep(-1); }; $('#zNext').onclick = e => { e.stopPropagation(); zstep(1); };
+function glide(ms, change){   // all three go from where they are seen now to their new places, also in the middle of another move; change() may return its own time
+  const was = new Map(pics.map(p => [p, getComputedStyle(p).transform]));
+  ms = change(was) ?? ms;
+  pics.forEach(p => p.getAnimations().forEach(a => a.cancel()));
+  apply();
+  if (!ms) return;
+  pics.forEach(p => { const from = was.get(p), to = getComputedStyle(p).transform; if (from !== to) p.animate([{ transform: from }, { transform: to }], { duration: ms, easing: EASE }); });
+  later(ms + 40);
+}
+const whole = () => { scale = 1; tx = ty = 0; }, fit = () => glide(Z_ZOOM, () => whole());
+const edge = () => [Math.max(0, (zimg._w * scale - room.width) / 2), Math.max(0, (zimg._h * scale - room.height) / 2)];
+const tight = (v, m) => Math.max(-m, Math.min(m, v)), soft = (v, d, m) => v + d * (Math.abs(v + d) > m && v * d >= 0 ? Z_SOFT : 1);
+function clampPan(){ const [mx, my] = edge(); tx = tight(tx, mx); ty = tight(ty, my); }
+function aim(next, cx = room.width / 2, cy = room.height / 2){   // the point under cx, cy stays under it
+  const qx = cx - room.width / 2, qy = cy - room.height / 2, k = next / scale;
+  scale = next; tx = qx * (1 - k) + k * tx; ty = qy * (1 - k) + k * ty;
+}
+function setZoom(next, cx, cy, ms = Z_ZOOM){ glide(ms, () => { aim(Math.max(1, Math.min(next, Z_MAX)), cx, cy); clampPan(); }); }
+function caption(){ const it = zoomList[zi]; $('#zmCnt').textContent = cur.title + ' · ' + (zi + 1) + ' / ' + zoomList.length + (it.cap ? ' · ' + it.cap : it.real ? ' · on site' : ''); }
+function zstep(d, ms = Z_FLIP){
+  if (zoomList.length < 2) return;
+  glide(ms, was => {
+    const gone = d > 0 ? pics.shift() : pics.pop();
+    if (d > 0) pics.push(gone); else pics.unshift(gone);
+    zimg = pics[1]; zi = (zi + d + zoomList.length) % zoomList.length; whole();
+    was.set(gone, at(new DOMMatrix(was.get(zimg)).e + d * zrow(), 0, 1));   // the row goes on behind the photo that comes in
+    seat(gone, zitem(zi + d)); load(zimg); caption();
+  });
+}
+function veil(el){ if (zHome) zHome.style.visibility = ''; zHome = el; if (el) el.style.visibility = 'hidden'; }   // while the photo flies, its place on the page is empty
+const still = () => zm.getAnimations({ subtree: true }).forEach(a => a.cancel());
+function fly(open){   // the photo grows out of its place on the page and goes back there; if that place is not on the screen, it only fades
+  const it = zoomList[zi], opt = { duration: open ? Z_OPEN : Z_SHUT, easing: EASE, fill: open ? 'none' : 'forwards' };
+  const home = [...document.querySelectorAll('#content img')].find(i => { const r = i.getBoundingClientRect(); return i.getAttribute('src') === it.f && r.height && r.bottom > 0 && r.top < innerHeight && Math.abs(r.width / r.height / (it.w / it.h) - 1) < .03; });
+  const r = home && home.getBoundingClientRect(), far = r ? at(r.left + r.width / 2 - room.left - room.width / 2, r.top + r.height / 2 - room.top - room.height / 2, r.width / zimg._w) : at(tx, ty, scale * .94);
+  const fades = [[zm, '::before'], ...[...zm.querySelectorAll('.bar,.arr')].map(el => [el])], seen = fades.map(([el, ps]) => getComputedStyle(el, ps).opacity), now = getComputedStyle(zimg).transform;
+  still(); zm.classList.add('fly'); veil(home || null);
+  fades.forEach(([el, pseudoElement], i) => el.animate({ opacity: open ? [0, 1] : [seen[i], 0] }, { ...opt, pseudoElement }));
+  const a = zimg.animate({ transform: open ? [far, now] : [now, far], opacity: r ? [1, 1] : open ? [0, 1] : [1, 0] }, opt);
+  if (open) later(Z_OPEN + 40); else a.onfinish = shut;
+}
+function openZoom(list, k){
+  still(); zm.classList.remove('out'); zoomList = list; zi = k; zm.classList.add('open'); stage.classList.toggle('one', list.length < 2);
+  room = stage.getBoundingClientRect(); whole(); caption();
+  pics.forEach((p, j) => seat(p, j === 1 || list.length > 1 ? zitem(k + j - 1) : null));
+  load(zimg); apply(); fly(true);
+}
+function closeZoom(now){
+  const open = zm.classList.contains('open');
+  if (open) { pts.clear(); pinch = null; endDrag(); clearTimeout(zRest); zm.classList.remove('open'); }
+  if (now) shut(); else if (open) { zm.classList.add('out'); fly(false); }
+}
+function shut(){ zm.classList.remove('out', 'fly'); still(); veil(null); pics.forEach(p => { zfile(p).onload = null; zfile(p).removeAttribute('src'); zfile(p).className = ''; }); }
+$('#zClose').onclick = () => closeZoom(); $('#zPrev').onclick = e => { e.stopPropagation(); zstep(-1); }; $('#zNext').onclick = e => { e.stopPropagation(); zstep(1); };
 $('#zIn').onclick = () => setZoom(scale * 1.5); $('#zOut').onclick = () => setZoom(scale / 1.5); $('#zFit').onclick = fit;
-stage.addEventListener('wheel', e => { e.preventDefault(); const r = stage.getBoundingClientRect(); setZoom(scale * (e.deltaY < 0 ? 1.15 : 1/1.15), e.clientX - r.left, e.clientY - r.top); }, { passive: false });
-stage.addEventListener('dblclick', e => { if (e.target.closest('.arr')) return; const r = stage.getBoundingClientRect(); if (scale > 1) fit(); else setZoom(2.5, e.clientX - r.left, e.clientY - r.top); });
-/* one finger or the mouse: pan when zoomed in, swipe to the next photo when not. Two fingers: zoom around the point between them
-   and pan at the same time; the finger that stays down goes on panning */
-const pts = new Map(); let pinch = null, pinched = false;
+stage.addEventListener('wheel', e => { e.preventDefault(); setZoom(scale * (e.deltaY < 0 ? 1.15 : 1/1.15), e.clientX - room.left, e.clientY - room.top, 140); }, { passive: false });
+stage.addEventListener('dblclick', e => { if (e.target.closest('.arr')) return; if (scale > 1) fit(); else setZoom(2.5, e.clientX - room.left, e.clientY - room.top); });
+/* one finger or the mouse: pan when zoomed in, move the row to the next photo when not. Two fingers: zoom around the point between them
+   and pan at the same time; the finger that stays down goes on panning. Let go, and the photo goes on at the speed of the finger */
+const pts = new Map(); let pinch = null, pinched = false, axis = '', trail = [];   // axis: '' not known yet, x - the row, xy - the enlarged photo, y - nothing to move
 const endDrag = () => { dragging = false; stage.classList.remove('drag'); };
-const grab = p => { dragging = true; lx = sx = p.x; ly = sy = p.y; stage.classList.add('drag'); };
-function between(){ const [a, b] = [...pts.values()], r = stage.getBoundingClientRect(); return { d: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)), x: (a.x + b.x) / 2 - r.left, y: (a.y + b.y) / 2 - r.top }; }
+const grab = p => { dragging = true; lx = sx = p.x; ly = sy = p.y; trail = []; stage.classList.add('drag'); };
+function between(){ const [a, b] = [...pts.values()]; return { d: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)), x: (a.x + b.x) / 2 - room.left, y: (a.y + b.y) / 2 - room.top }; }
+function hold(){   // the finger takes the photo where it is, also in the middle of a move
+  if (!moving()) return;
+  const m = where(zimg), one = scale === 1 && Math.abs(m.a - 1) < .15;   // almost whole already: a swipe may begin
+  tx = one && m.a !== 1 ? 0 : m.e; ty = one ? 0 : m.f; scale = one ? 1 : m.a;
+  pics.forEach(p => p.getAnimations().forEach(a => a.cancel())); apply();
+}
 stage.addEventListener('pointerdown', e => {
   if (e.target.closest('.arr')) return;
-  if (e.isPrimary) { pts.clear(); pinch = null; pinched = false; }   // a new gesture: forget a finger whose end was lost
+  if (e.isPrimary) { pts.clear(); pinch = null; pinched = false; axis = ''; }   // a new gesture: forget a finger whose end was lost
   if (pts.size === 2) return;
   pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); stage.setPointerCapture(e.pointerId);
-  if (pts.size === 2) { endDrag(); pinch = between(); pinched = true; } else grab(pts.get(e.pointerId));
+  if (pts.size === 2) { hold(); endDrag(); pinch = between(); pinched = true; return; }
+  if (scale > 1 && moving() && Math.abs(where(zimg).a - scale) < .001) { hold(); axis = 'xy'; }   // a touch stops the photo that is still gliding, but not a zoom on its way
+  grab(pts.get(e.pointerId)); pics.forEach(load);
 });
 stage.addEventListener('pointermove', e => {
   if (!pts.has(e.pointerId)) return;
   pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
-  if (pinch) { const n = between(); tx += n.x - pinch.x; ty += n.y - pinch.y; setZoom(scale * n.d / pinch.d, n.x, n.y); pinch = n; return; }
+  if (pinch) {
+    const n = between(); let k = n.d / pinch.d;
+    if (scale * k < 1 && k < 1 || scale * k > Z_MAX && k > 1) k = k ** Z_SOFT;
+    tx += n.x - pinch.x; ty += n.y - pinch.y; aim(scale * k, n.x, n.y); clampPan(); apply(); pinch = n; return;
+  }
   if (!dragging) return;
-  tx += e.clientX - lx; ty += e.clientY - ly; lx = e.clientX; ly = e.clientY; clampPan(); apply();
+  if (!axis) {
+    const dx = e.clientX - sx, dy = e.clientY - sy;
+    if (scale === 1 || moving()) { if (Math.hypot(dx, dy) < 6) return; lx = e.clientX; ly = e.clientY; }   // the first px only show the direction
+    hold(); axis = scale !== 1 ? 'xy' : Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+  }
+  const dx = e.clientX - lx, dy = e.clientY - ly; lx = e.clientX; ly = e.clientY; trail.push([e.timeStamp, lx, ly]);
+  if (axis === 'x') tx = tight(tx + dx * (zoomList.length > 1 ? 1 : Z_SOFT), zrow());
+  if (axis === 'xy') { const [mx, my] = edge(); tx = soft(tx, dx, mx); ty = soft(ty, dy, my); }
+  if (axis !== 'y') apply();
 });
 function lift(e, swipe){
   if (!pts.delete(e.pointerId)) return;
-  if (pts.size) { pinch = null; grab([...pts.values()][0]); return; }
+  if (pts.size) { pinch = null; grab([...pts.values()][0]); axis = 'xy'; return; }
   endDrag();
-  if (!swipe || pinched || scale > 1) return;
-  const dx = e.clientX - sx, dy = e.clientY - sy;
-  if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) zstep(dx < 0 ? 1 : -1);
+  if (!axis && !pinched || axis === 'y') return;   // a tap: nothing has moved
+  const last = trail.filter(p => e.timeStamp - p[0] < 100), dt = last.length > 1 ? e.timeStamp - last[0][0] : 1, v = k => last.length > 1 ? (last.at(-1)[k] - last[0][k]) / dt : 0, vx = v(1), vy = v(2);
+  const time = (px, speed, max) => speed ? Math.max(200, Math.min(max, 3.5 * px / speed)) : 260;   // EASE sets off 3.5 times faster than its average
+  if (axis === 'x') {
+    const dx = e.clientX - sx, d = dx < 0 ? 1 : -1, along = -vx * d;   // px/ms in the direction of the swipe
+    if (swipe && zoomList.length > 1 && (Math.abs(dx) > 60 ? along > -.2 : Math.abs(dx) > 16 && along > .35)) zstep(d, along > 0 ? time(Math.abs(tx + d * zrow()), along, Z_FLIP) : Z_FLIP);
+    else glide(260, whole);
+    return;
+  }
+  glide(260, () => {
+    if (scale < 1.05) return whole();
+    if (scale > Z_MAX) aim(Z_MAX);
+    const x = tx, y = ty; tx += vx * 160; ty += vy * 160; clampPan();   // where it would stop by itself
+    return time(Math.hypot(tx - x, ty - y), Math.hypot(vx, vy), 560);
+  });
 }
 stage.addEventListener('pointerup', e => lift(e, true));
 stage.addEventListener('pointercancel', e => lift(e, false));
-addEventListener('resize', () => { if (zm.classList.contains('open')) fit(); });
+addEventListener('resize', () => { if (zm.classList.contains('open')) { still(); room = stage.getBoundingClientRect(); whole(); pics.forEach(p => seat(p, p._it)); apply(); } });
 document.addEventListener('keydown', e => {
   if (zm.classList.contains('open')) {
-    if (e.key === 'Escape') closeZoom(); else if (e.key === 'ArrowLeft') zstep(-1); else if (e.key === 'ArrowRight') zstep(1);
+    if (e.key === 'Escape') closeZoom(); else if (e.key === 'ArrowLeft') zstep(-1, e.repeat ? 0 : Z_FLIP); else if (e.key === 'ArrowRight') zstep(1, e.repeat ? 0 : Z_FLIP);   // a held key flips at once, as before
     else if (e.key === '+' || e.key === '=') setZoom(scale * 1.5); else if (e.key === '-') setZoom(scale / 1.5); else if (e.key === '0') fit();
     return;
   }
