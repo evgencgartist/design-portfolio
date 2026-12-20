@@ -889,8 +889,20 @@ function fly(open){   // the photo grows out of its place on the page and goes b
   const a = zimg.animate({ transform: open ? [far, now] : [now, far], opacity: r ? [1, 1] : open ? [0, 1] : [1, 0] }, opt);
   if (open) later(Z_OPEN + 40); else a.onfinish = shut;
 }
+/* Back closes the photo and leaves the project open (user, 20.12.2026): an open viewer is one more step in the history, at the same address.
+   Closed by hand, it takes its step back, so the next Back leads out of the project at once */
+let zLeft = false;   // the step is being taken back: the browser does it a moment later
+const zStep = () => !!(history.state && history.state.zoom), zPush = () => { if (!zStep()) history.pushState({ zoom: true }, ''); };
+const zBack = () => { if (zStep() && !zLeft) { zLeft = true; history.back(); } };
+addEventListener('popstate', () => {
+  const left = zLeft, open = zm.classList.contains('open'); zLeft = false;
+  if (!open) zBack();   // Forward led to a step without its photo
+  else if (left) zPush();   // opened again while the old step was on its way out
+  else if (!zStep()) closeZoom();
+});
+zBack();   // the page was reloaded with a photo open
 function openZoom(list, k){
-  still(); zm.classList.remove('out'); zoomList = list; zi = k; zm.classList.add('open'); stage.classList.toggle('one', list.length < 2);
+  zPush(); still(); zm.classList.remove('out'); zoomList = list; zi = k; zm.classList.add('open'); stage.classList.toggle('one', list.length < 2);
   room = stage.getBoundingClientRect(); whole(); caption();
   pics.forEach((p, j) => seat(p, j === 1 || list.length > 1 ? zitem(k + j - 1) : null));
   load(zimg); apply(); fly(true);
@@ -898,7 +910,7 @@ function openZoom(list, k){
 function closeZoom(now){
   const open = zm.classList.contains('open');
   if (open) { pts.clear(); pinch = null; endDrag(); clearTimeout(zRest); zm.classList.remove('open'); }
-  if (now) shut(); else if (open) { zm.classList.add('out'); fly(false); }
+  if (now) shut(); else if (open) { zm.classList.add('out'); fly(false); zBack(); }
 }
 function shut(){ zm.classList.remove('out', 'fly'); still(); veil(null); pics.forEach(p => { zfile(p).onload = null; zfile(p).removeAttribute('src'); zfile(p).className = ''; }); }
 $('#zClose').onclick = () => closeZoom(); $('#zPrev').onclick = e => { e.stopPropagation(); zstep(-1); }; $('#zNext').onclick = e => { e.stopPropagation(); zstep(1); };
